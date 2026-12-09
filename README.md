@@ -16,7 +16,35 @@ bun install
 bun run start
 ```
 
-The app will be running at `http://localhost:3000`.
+`bun run start` builds the UI and starts the server. The app will be running at `http://localhost:3000` (set `PORT` to change it).
+
+### Development
+
+```bash
+bun run dev
+```
+
+Runs everything with one command: the API server (restarts when its files change) and the Vite dev server for the UI (updates instantly). Open `http://localhost:5173`; API calls are forwarded to the API server on port `3001` (set `API_PORT` to change it). Ctrl+C stops both.
+
+| Command | What it does |
+|---|---|
+| `bun run dev` | API server + UI dev server, with live reload |
+| `bun run start` | Build the UI, then serve the app and API on one port |
+| `bun run build` | Build the UI into `web/dist` |
+| `bun run typecheck` | Type-check the server (`tsc`) and the UI (`vue-tsc`) |
+
+### Project layout
+
+```text
+index.ts          # Bun server: API routes + serves the built UI
+services/         # scraping, URL safety checks, checking proxy
+web/              # Vue 3 + Vite UI (Tailwind CSS)
+├── index.html
+└── src/
+    ├── App.vue
+    └── components/
+scripts/dev.ts    # runs the API and UI dev servers together
+```
 
 ---
 
@@ -62,6 +90,8 @@ curl -X POST http://localhost:3000/scrape \
 | Tool | Purpose |
 |---|---|
 | [Bun](https://bun.sh) | Runtime & server |
+| [Vue](https://vuejs.org) + [Vite](https://vite.dev) | UI and its dev server/build |
+| [Tailwind CSS](https://tailwindcss.com) | Styling |
 | [Puppeteer](https://pptr.dev) | Headless browser for scraping |
 | [Turndown](https://github.com/mixmark-io/turndown) | HTML to Markdown conversion |
 

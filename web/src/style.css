@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+body {
+    font-family: "Instrument Sans", system-ui;
+}
+
+h1,
+h2,
+h3 {
+    font-family: "Sansita Swashed", system-ui;
+}

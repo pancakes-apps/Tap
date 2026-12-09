@@ -1,11 +1,13 @@
-import index from './views/index.html';
+import path from 'node:path';
 import scrapeModule from './services/scrape';
 import { UnsafeUrlError } from './services/url';
 
+// The Vue UI, built by `vite build` (part of `bun run start`).
+const UI_DIR = path.join(import.meta.dir, 'web/dist');
+
 const server = Bun.serve({
-  port: 3000,
+  port: Number(Bun.env.PORT ?? 3000),
   routes: {
-    "/": index,
     "/scrape": {
       POST: async (req) =>  {
         const body = await req.json().catch(() => null)
@@ -28,7 +30,20 @@ const server = Bun.serve({
         }
       }
     }
-  }
+  },
+  // Everything else is the UI: a built file if one matches, otherwise index.html.
+  async fetch(req) {
+    const { pathname } = new URL(req.url)
+    const filePath = path.join(UI_DIR, pathname)
+    if (filePath.startsWith(UI_DIR + path.sep)) {
+      const file = Bun.file(filePath)
+      if (await file.exists()) return new Response(file)
+    }
+
+    const index = Bun.file(path.join(UI_DIR, 'index.html'))
+    if (await index.exists()) return new Response(index)
+    return new Response("The UI isn't built. Run `bun run start` (or `bun run dev` while developing).", { status: 503 })
+  },
 })
 
 console.log(`Listening on ${server.url}`)

@@ -1,20 +1,30 @@
 {
   "name": "tap",
   "module": "index.ts",
-  "scripts": {
-    "start": "bun index.ts"
-  },
-  "type": "module",
-  "private": true,
-  "devDependencies": {
-    "@types/bun": "latest",
-    "@types/turndown": "^5.0.6"
-  },
-  "peerDependencies": {
-    "typescript": "^5"
-  },
   "dependencies": {
     "puppeteer": "^24.38.0",
-    "turndown": "^7.2.4"
+    "turndown": "^7.2.4",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "latest",
+    "@types/turndown": "^5.0.6",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9.3",
+    "vite": "^8.4.2",
+    "vue-tsc": "^3.4.1"
+  },
+  "private": true,
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun --bun vite build",
+    "start": "bun run build && bun index.ts",
+    "typecheck": "tsc --noEmit -p . && vue-tsc --noEmit -p web"
+  },
+  "type": "module",
+  "peerDependencies": {
+    "typescript": "^5"
   }
 }

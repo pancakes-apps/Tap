@@ -25,5 +25,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The Vue UI has its own config (web/tsconfig.json), checked with vue-tsc.
+  "exclude": ["node_modules", "web"]
 }
