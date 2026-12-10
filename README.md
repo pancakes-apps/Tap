@@ -33,11 +33,31 @@ Runs everything with one command: the API server (restarts when its files change
 | `bun run build` | Build the UI into `web/dist` |
 | `bun run typecheck` | Type-check the server (`tsc`) and the UI (`vue-tsc`) |
 
+### Running on Linux and Docker
+
+Tap scrapes with headless Chrome, and keeps Chrome's sandbox on: each page runs in a locked box, so a page that breaks Chrome still can't reach your files. On macOS, Windows and most Linux desktops this needs nothing from you.
+
+A few setups can't start the sandbox. Tap then shows "Chrome's sandbox isn't available here" and the server log says why:
+
+- **Ubuntu 23.10 and later** restrict what Chrome needs to build the sandbox. Allow it for Chrome with an AppArmor profile (see Puppeteer's [troubleshooting guide](https://pptr.dev/troubleshooting)), or for the whole machine with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+- **Running as root** (many servers, some WSL setups): run Tap as a normal user instead.
+- **Docker:** run the container as a normal user (`USER` in your Dockerfile).
+
+If none of that is possible, start Tap without the sandbox:
+
+```bash
+TAP_NO_SANDBOX=1 bun run start
+```
+
+To keep it that way, put `TAP_NO_SANDBOX=1` in a `.env` file in Tap's folder instead: Bun reads it every time Tap starts. Settings, under Browser, shows whether the sandbox is on.
+
+Only do this where you'd trust the pages you scrape, or inside a container that keeps Tap away from the rest of the machine. Tap prints a warning at startup while it's set.
+
 ### Project layout
 
 ```text
 index.ts          # Bun server: API routes + serves the built UI
-services/         # scraping, URL safety checks, checking proxy
+services/         # scraping, URL safety checks, checking proxy, Chrome launch
 shared/           # scraper settings: types, defaults and checks (server and UI)
 web/              # Vue 3 + Vite UI (Tailwind CSS)
 ├── index.html

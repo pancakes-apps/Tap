@@ -65,6 +65,7 @@ const steps: Step[] = [
     points: [
       "Tap runs on your own machine. Your settings and your list of links are saved only in this browser, on this device. Nothing syncs between devices.",
       "Tap never opens local or private addresses, like your router or localhost, even when a page tries to redirect there.",
+      "Every page opens in Chrome's sandbox, a locked box that keeps it away from your files. It's always on, unless you turn it off in Tap's config.",
     ],
   },
 ]
