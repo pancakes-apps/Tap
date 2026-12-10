@@ -62,11 +62,12 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `.section-heading` | Light editorial heading (20px → 30px, regular) |
 | `.wordmark` | The "pancakes" name in text: semibold, lowercase, −2% |
 | `.band` | Full-width Maple strip (the start screen hero). Inside it, `.input` is white with no border or ring, `.field-error` sits on a white tag, and the focus ring turns Midnight. The start-screen header gets the same Maple through `data-band`. |
-| `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts). Grows a little and lifts on hover. |
+| `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts). Grows a little, swings a bit further and lifts on hover. |
 | `.band-drip` | Syrup drip SVG hanging off the bottom of a `.band`. It pours once when the screen appears. |
 | `.card-title` | Title of a `.card` section (18 / semibold), usually with a `.hint` under it |
 | `.token` > `.token-remove` | Removable value with an x button, like a tag name in the settings |
-| `.drawer` | Side panel: a modal `<dialog>` that slides in from the right; the only place `shadow-float` is used |
+| `.drawer` | Side panel: a modal `<dialog>`. A sheet from the bottom on phones; on larger screens it floats in from the right, inset from the window edges, over a blurred backdrop (uses `shadow-float`) |
+| `.drawer-group` (`<details>`) > `summary` | Collapsible group of rows inside a `.drawer`: chevron (first icon), name, and a `.pill` count |
 | `.tour` (`data-phase`) > `.tour-card` | Onboarding tour dialog. `.tour` only places things; `.tour-card` is the visible panel (centred, a bottom sheet on phones). `data-phase="welcome"` makes the dialog full-screen over see-through, blurred Maple |
 | `.tour-shot` (`data-kind="wide|card"`) | App screenshot inside a tour step |
 | `.tour-dot` + `aria-current="step"` | Tour progress dot; the current one stretches into a bar |
