@@ -27,7 +27,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
    - 2px borders (3px on outline buttons), `rounded-xl` for controls, `rounded-2xl` for containers, `rounded-full` for pills
    - Instrument Sans is the only typeface, scraped text included; `.display` (bold, tight tracking) is for the one big heading on a screen
    - no uppercase labels; icons come from `Icon.vue`, never a typed "→"
-   - garnish colors (`golden`, `butter`, `strawberry`, `blueberry`, `leaf`) only in illustrations and the loader
+   - garnish colors (`golden`, `butter`, `strawberry`, `strawberry-seed`, `blueberry`, `leaf`, `cocoa`, `blush`) only in illustrations and the loader
    - keep the visible focus ring
    - motion answers an action (screen change, toggle, copy, error shake); the only ambient motion is the stack's first-load build, its blink, and the band's drips pouring when the start screen appears. Reduced motion is handled globally in `style.css`.
 7. **Class names must not collide with Tailwind utilities.** For example, `.overline` is a Tailwind utility; don't name a class after one.
@@ -70,7 +70,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | Component | Use for |
 |---|---|
 | `Icon.vue` | Outline icons (`name` prop). Add new icons to its `PATHS` map (24×24, 2px stroke). |
-| `PancakeStack.vue` | Hero illustration; builds itself on the first load only |
+| `PancakeStack.vue` | The Pancakes logo mark, drawn from `pancakes-assets/logo-exports/pancakes-mark.svg` and split into layers; builds itself on the first load only, then blinks. Keep its paths in step with the logo. |
 | `ScrapeForm.vue` | Syrup band hero, URL form, example links (`v-model` the URL, `error` prop, `submit` event) |
 | `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event) |
 | `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download |

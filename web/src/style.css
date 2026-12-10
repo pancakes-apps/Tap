@@ -33,6 +33,9 @@
     --color-leaf: #A7C957;
     --color-golden-deep: #E58A1F; /* pancake edges in illustrations */
     --color-syrup: #B8641A;       /* syrup in illustrations */
+    --color-cocoa: #4A2C17;          /* the logo face */
+    --color-blush: #FF6B8A;          /* the logo cheeks */
+    --color-strawberry-seed: #D43F62; /* strawberry seeds in the logo */
 
     /* type */
     --tracking-brand: -0.02em;   /* titles and the wordmark */
