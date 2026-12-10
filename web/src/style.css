@@ -402,6 +402,83 @@
         }
     }
 
+    /* Onboarding tour: a modal <dialog> that only places things; the card inside
+       (.tour-card) is what you see. A centred panel on larger screens, a sheet
+       from the bottom on phones. Opening and closing fade it and its backdrop. */
+    .tour {
+        @apply fixed inset-x-0 bottom-0 m-0 mt-auto flex h-[94dvh] max-h-none w-full max-w-none flex-col overflow-visible border-0 bg-transparent p-0 text-paragraph sm:inset-0 sm:m-auto sm:h-[min(44rem,92dvh)] sm:max-w-xl;
+        transition:
+            opacity 300ms ease-out,
+            translate 500ms var(--ease-bounce),
+            overlay 300ms allow-discrete,
+            display 300ms allow-discrete;
+    }
+
+    .tour:not([open]) {
+        @apply hidden;
+        opacity: 0;
+        translate: 0 24px;
+    }
+
+    @starting-style {
+        .tour[open] {
+            opacity: 0;
+            translate: 0 40px;
+        }
+    }
+
+    .tour::backdrop {
+        background-color: color-mix(in srgb, var(--color-paragraph) 40%, transparent);
+        backdrop-filter: blur(6px);
+        transition:
+            opacity 300ms ease-out,
+            background-color 600ms ease-out,
+            backdrop-filter 600ms ease-out,
+            overlay 300ms allow-discrete,
+            display 300ms allow-discrete;
+    }
+
+    .tour:not([open])::backdrop {
+        opacity: 0;
+    }
+
+    @starting-style {
+        .tour[open]::backdrop {
+            opacity: 0;
+        }
+    }
+
+    /* the closing moment: the panel is gone, and the whole screen turns to
+       see-through, blurred Maple with the logo glowing in the middle */
+    .tour[data-phase="welcome"] {
+        @apply inset-0 h-dvh sm:h-dvh sm:max-w-none;
+        translate: none;
+    }
+
+    /* the tour's card; it floats, so it uses shadow-float */
+    .tour-card {
+        @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl border-2 border-corners bg-background shadow-float sm:rounded-2xl;
+    }
+
+    .tour[data-phase="welcome"]::backdrop {
+        background-color: color-mix(in srgb, var(--color-accent) 72%, transparent);
+        backdrop-filter: blur(18px) saturate(1.2);
+    }
+
+    /* a screenshot of the app inside a step */
+    .tour-shot {
+        @apply mx-auto w-full rounded-xl border-2 border-corners shadow-offset-md;
+    }
+
+    .tour-shot[data-kind="card"] {
+        @apply max-w-md;
+    }
+
+    /* progress dots: the current step stretches into a Midnight bar */
+    .tour-dot {
+        @apply h-2 w-2 rounded-full bg-paragraph/25 cursor-pointer transition-all duration-500 ease-(--ease-bounce) hover:bg-paragraph/50 aria-[current=step]:w-6 aria-[current=step]:bg-paragraph;
+    }
+
     /* Progress bar */
     .progress {
         @apply h-2 w-full overflow-hidden rounded-full bg-accent/20;

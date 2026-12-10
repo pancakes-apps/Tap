@@ -46,6 +46,7 @@ web/              # Vue 3 + Vite UI (Tailwind CSS)
     ├── components/
     └── stores/   # Pinia stores, saved in local storage (settings, scraped links)
 scripts/dev.ts    # runs the API and UI dev servers together
+scripts/onboarding-shots.ts  # retakes the tour's screenshots: `bun run shots` while `bun run dev` runs
 ```
 
 ---
@@ -65,6 +66,8 @@ HTML is converted to clean Markdown using [Turndown](https://github.com/mixmark-
 ### Web App
 
 Open `http://localhost:3000` in your browser for the visual interface.
+
+The first visit opens a short **tour** of the app; **Take the tour** at the bottom of the page opens it again.
 
 **Settings** (top right) control the scraper: when a page counts as loaded, the timeout, JavaScript, which downloads to skip, which HTML tags to remove, the Markdown style and the user agent. They start from defaults and are saved in your browser's local storage, along with your last 20 scraped links (only the links, never the scraped pages).
 

@@ -23,7 +23,8 @@
     "dev": "bun scripts/dev.ts",
     "build": "bun --bun vite build",
     "start": "bun run build && bun index.ts",
-    "typecheck": "tsc --noEmit -p . && vue-tsc --noEmit -p web"
+    "typecheck": "tsc --noEmit -p . && vue-tsc --noEmit -p web",
+    "shots": "bun scripts/onboarding-shots.ts"
   },
   "type": "module",
   "peerDependencies": {
