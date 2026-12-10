@@ -7,13 +7,16 @@ import PancakeLoader from "./components/PancakeLoader.vue"
 import ScrapeResultView from "./components/ScrapeResultView.vue"
 import SettingsView from "./components/SettingsView.vue"
 import HistoryDrawer from "./components/HistoryDrawer.vue"
+import OnboardingTour from "./components/OnboardingTour.vue"
 import { useSettingsStore } from "./stores/settings"
 import { useHistoryStore } from "./stores/history"
+import { useOnboardingStore } from "./stores/onboarding"
 
 type Screen = "form" | "loading" | "result" | "settings"
 
 const settingsStore = useSettingsStore()
 const history = useHistoryStore()
+const onboarding = useOnboardingStore()
 
 const screen = ref<Screen>("form")
 const url = ref("")
@@ -110,6 +113,7 @@ function onCancel() {
     </main>
 
     <HistoryDrawer v-model:open="historyOpen" @scrape="scrapeAgain" />
+    <OnboardingTour />
 
     <!-- same footer as the other Pancakes apps (e.g. Sunny Side Up) -->
     <footer class="text-center text-sm text-paragraph/70">
@@ -117,6 +121,8 @@ function onCancel() {
       <a href="https://usepancakes.com" target="_blank" rel="noopener" class="rounded underline underline-offset-4 hover:text-paragraph">Pancakes</a>
       <span class="mx-2" aria-hidden="true">|</span>
       © {{ year }}
+      <span class="mx-2" aria-hidden="true">|</span>
+      <button type="button" class="cursor-pointer rounded underline underline-offset-4 hover:text-paragraph" @click="onboarding.open()">Take the tour</button>
     </footer>
   </div>
 </template>

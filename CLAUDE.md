@@ -67,6 +67,9 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `.card-title` | Title of a `.card` section (18 / semibold), usually with a `.hint` under it |
 | `.token` > `.token-remove` | Removable value with an x button, like a tag name in the settings |
 | `.drawer` | Side panel: a modal `<dialog>` that slides in from the right; the only place `shadow-float` is used |
+| `.tour` (`data-phase`) > `.tour-card` | Onboarding tour dialog. `.tour` only places things; `.tour-card` is the visible panel (centred, a bottom sheet on phones). `data-phase="welcome"` makes the dialog full-screen over see-through, blurred Maple |
+| `.tour-shot` (`data-kind="wide|card"`) | App screenshot inside a tour step |
+| `.tour-dot` + `aria-current="step"` | Tour progress dot; the current one stretches into a bar |
 | `.progress` > `.progress-bar` | Progress track and fill (bind `:style="{ width }"`) |
 
 ### Components
@@ -79,6 +82,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event) |
 | `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event) |
 | `HistoryDrawer.vue` | Side panel (modal `<dialog>`) with the recently scraped links from the history store (`v-model:open`, `scrape` event with the URL) |
+| `OnboardingTour.vue` | First-run tour (after Sunny Side Up's): opens once per browser, reopened from the footer's "Take the tour". Its screenshots live in `public/onboarding/`; after a UI change run `bun run dev`, then `bun run shots` to retake them. |
 | `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download |
 
 Screens switch through the `screen` transition in `App.vue`.
