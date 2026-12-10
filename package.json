@@ -2,6 +2,8 @@
   "name": "tap",
   "module": "index.ts",
   "dependencies": {
+    "pinia": "^4.1.0",
+    "pinia-plugin-persistedstate": "^4.7.1",
     "puppeteer": "^24.38.0",
     "turndown": "^7.2.4",
     "vue": "^3.5.47"

@@ -46,6 +46,16 @@ const facts: { icon: IconName; title: string; text: string }[] = [
     title: "Copy it or save it as a .md file",
     text: "Copy the Markdown or HTML in one click, or download it, ready for your notes, docs or an AI prompt.",
   },
+  {
+    icon: "settings",
+    title: "Scrape it your way",
+    text: "Choose when a page counts as loaded, which tags to strip and how the Markdown looks. Your settings stay in this browser.",
+  },
+  {
+    icon: "history",
+    title: "Pick up where you left off",
+    text: "Your last 20 links wait in History, ready to scrape again. Only the links are saved, never the pages.",
+  },
 ]
 </script>
 
@@ -118,8 +128,8 @@ const facts: { icon: IconName; title: string; text: string }[] = [
       </svg>
     </div>
 
-    <ul class="grid gap-6 pt-24 sm:grid-cols-3 md:pt-28">
-      <li v-for="f in facts" :key="f.title" class="ticket">
+    <ul class="flex flex-wrap justify-center gap-6 pt-24 md:pt-28">
+      <li v-for="f in facts" :key="f.title" class="ticket w-full sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]">
         <span class="grid size-10 place-items-center rounded-full bg-accent/25">
           <Icon :name="f.icon" class="size-5" />
         </span>

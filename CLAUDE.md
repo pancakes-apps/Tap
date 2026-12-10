@@ -2,8 +2,9 @@
 
 Bun web scraper with a Vue 3 UI. `bun run dev` runs everything for development (open `http://localhost:5173`); `bun run start` builds the UI and serves the app on `http://localhost:3000`. `bun run typecheck` checks the server and the UI.
 
-- **UI:** `web/` — a Vue 3 + Vite app. `web/src/style.css` holds the design system; `web/src/components/` holds the components; `web/src/api.ts` calls the server.
+- **UI:** `web/` — a Vue 3 + Vite app. `web/src/style.css` holds the design system; `web/src/components/` holds the components; `web/src/api.ts` calls the server; `web/src/stores/` holds the Pinia stores, which `pinia-plugin-persistedstate` saves in local storage (`persist`). Store only small things there: settings and links, never scraped pages.
 - **Backend:** `index.ts` (routes, and serves the built UI) and `services/` (scrape, URL checks, checking proxy). UI work doesn't touch these.
+- **Shared:** `shared/scrape-settings.ts` holds the scraper settings' type, defaults and `parseSettings`. The server checks every request with it and the settings store repairs saved settings with it. A new setting goes there first, then into `services/scrape.ts` and `SettingsView.vue`. The defaults must keep Tap scraping the way it always has.
 
 ## UI: reuse the design system, don't rebuild it
 
@@ -23,7 +24,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 6. **Theme invariants:**
    - Batter page, Midnight text, with no pure black anywhere and no white page
    - every pressable gets the flat Flour offset shadow and the press-down
-   - no blurred shadows on buttons or cards (`shadow-float` is for floating layers only)
+   - no blurred shadows on buttons or cards (`shadow-float` is for floating layers only; the one exception is `shadow-lift` on a hovered `.ticket`)
    - 2px borders (3px on outline buttons), `rounded-xl` for controls, `rounded-2xl` for containers, `rounded-full` for pills
    - Instrument Sans is the only typeface, scraped text included; `.display` (bold, tight tracking) is for the one big heading on a screen
    - no uppercase labels; icons come from `Icon.vue`, never a typed "→"
@@ -61,8 +62,11 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `.section-heading` | Light editorial heading (20px → 30px, regular) |
 | `.wordmark` | The "pancakes" name in text: semibold, lowercase, −2% |
 | `.band` | Full-width Maple strip (the start screen hero). Inside it, `.input` is white with no border or ring, `.field-error` sits on a white tag, and the focus ring turns Midnight. The start-screen header gets the same Maple through `data-band`. |
-| `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts) |
+| `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts). Grows a little and lifts on hover. |
 | `.band-drip` | Syrup drip SVG hanging off the bottom of a `.band`. It pours once when the screen appears. |
+| `.card-title` | Title of a `.card` section (18 / semibold), usually with a `.hint` under it |
+| `.token` > `.token-remove` | Removable value with an x button, like a tag name in the settings |
+| `.drawer` | Side panel: a modal `<dialog>` that slides in from the right; the only place `shadow-float` is used |
 | `.progress` > `.progress-bar` | Progress track and fill (bind `:style="{ width }"`) |
 
 ### Components
@@ -73,6 +77,8 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `PancakeStack.vue` | The Pancakes logo mark, drawn from `pancakes-assets/logo-exports/pancakes-mark.svg` and split into layers; builds itself on the first load only, then blinks. Keep its paths in step with the logo. |
 | `ScrapeForm.vue` | Syrup band hero, URL form, example links (`v-model` the URL, `error` prop, `submit` event) |
 | `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event) |
+| `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event) |
+| `HistoryDrawer.vue` | Side panel (modal `<dialog>`) with the recently scraped links from the history store (`v-model:open`, `scrape` event with the URL) |
 | `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download |
 
 Screens switch through the `screen` transition in `App.vue`.

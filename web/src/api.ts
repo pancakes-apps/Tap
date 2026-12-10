@@ -1,3 +1,5 @@
+import type { ScrapeSettings } from "../../shared/scrape-settings"
+
 export interface ScrapeResult {
   site_data_as_html: string
   site_data_as_markdown: string
@@ -7,13 +9,13 @@ export interface ScrapeResult {
  * Calls `POST /scrape`. Throws an Error whose message is safe to show the user,
  * or a DOMException named "AbortError" if `signal` cancels it.
  */
-export async function scrape(url: string, signal?: AbortSignal): Promise<ScrapeResult> {
+export async function scrape(url: string, settings: ScrapeSettings, signal?: AbortSignal): Promise<ScrapeResult> {
   let res: Response
   try {
     res = await fetch("/scrape", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, settings }),
       signal,
     })
   } catch (err) {

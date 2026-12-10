@@ -67,6 +67,8 @@
     --shadow-offset-lg: 0 8px 0 0 var(--color-corners);
     /* soft shadow: floating, non-pressable layers only (toasts, floating nav) */
     --shadow-float: 0 20px 25px -5px rgb(20 20 46 / 0.1), 0 8px 10px -6px rgb(20 20 46 / 0.1);
+    /* a ticket lifted on hover: its sticker shadow plus a soft one under it */
+    --shadow-lift: 0 4px 0 0 var(--color-corners), 0 18px 32px -12px rgb(20 20 46 / 0.22);
 }
 
 /* ---------- Base ---------- */
@@ -79,6 +81,11 @@
     :focus-visible {
         outline: 2px solid var(--color-accent);
         outline-offset: 2px;
+    }
+
+    /* the page behind an open modal dialog (the history panel) doesn't scroll */
+    html:has(dialog[open]) {
+        overflow: hidden;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -117,7 +124,7 @@
     }
 
     .btn-sm {
-        @apply px-3 py-1.5 text-xs;
+        @apply px-3 py-2.5 text-xs;
     }
 
     .btn-lg {
@@ -316,7 +323,7 @@
 
     /* Ticket: a diner order slip, tilted a little, torn along a dashed line */
     .ticket {
-        @apply relative overflow-hidden rounded-xl border-2 border-corners bg-surface p-5 shadow-offset-md;
+        @apply relative overflow-hidden rounded-xl border-2 border-corners bg-surface p-5 shadow-offset-md transition-[scale,box-shadow] duration-300 ease-(--ease-bounce) hover:scale-[1.03] hover:shadow-lift;
     }
 
     .ticket:nth-child(3n + 1) { @apply -rotate-1; }
@@ -336,6 +343,64 @@
 
     .ticket-tear::before { @apply -left-[14px]; }
     .ticket-tear::after { @apply -right-[14px]; }
+
+    /* Title of a .card section, with a .hint under it */
+    .card-title {
+        @apply text-lg font-semibold;
+    }
+
+    /* A removable value, like a tag name in the settings: a muted pill with an x button */
+    .token {
+        @apply inline-flex items-center gap-1 rounded-full border-2 border-corners bg-background py-0.5 pr-1 pl-3 text-sm text-paragraph;
+    }
+
+    .token-remove {
+        @apply grid size-6 place-items-center rounded-full text-paragraph/60 cursor-pointer transition-colors hover:bg-paragraph/10 hover:text-paragraph;
+    }
+
+    /* Side panel: a modal <dialog> that slides in from the right (history).
+       It floats above the page, so it is the one place shadow-float is used. */
+    .drawer {
+        @apply fixed inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-md flex-col border-l-2 border-corners bg-background p-0 text-paragraph shadow-float;
+        transform: translateX(100%);
+        transition:
+            transform 320ms var(--ease-bounce),
+            overlay 320ms allow-discrete,
+            display 320ms allow-discrete;
+    }
+
+    .drawer:not([open]) {
+        @apply hidden;
+    }
+
+    .drawer[open] {
+        transform: none;
+    }
+
+    @starting-style {
+        .drawer[open] {
+            transform: translateX(100%);
+        }
+    }
+
+    .drawer::backdrop {
+        background: color-mix(in srgb, var(--color-paragraph) 30%, transparent);
+        opacity: 0;
+        transition:
+            opacity 240ms ease-out,
+            overlay 240ms allow-discrete,
+            display 240ms allow-discrete;
+    }
+
+    .drawer[open]::backdrop {
+        opacity: 1;
+    }
+
+    @starting-style {
+        .drawer[open]::backdrop {
+            opacity: 0;
+        }
+    }
 
     /* Progress bar */
     .progress {
