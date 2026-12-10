@@ -1,5 +1,5 @@
-import puppeteer from "puppeteer"
 import TurndownService from "turndown"
+import { launchChrome } from "./chrome"
 import { startSafeProxy } from "./safe-proxy"
 import { assertPublicHttpUrl, UnsafeUrlError } from "./url"
 import { defaultSettings, type ScrapeSettings } from "../shared/scrape-settings"
@@ -16,16 +16,7 @@ const scrapeModule = async ( url: string, settings: ScrapeSettings = defaultSett
     // All of Chrome's traffic goes through this proxy, which checks every address it connects to.
     const proxy = await startSafeProxy()
     try {
-        const browser = await puppeteer.launch({
-            headless: true,
-            executablePath: await puppeteer.executablePath(),
-            args: [
-                `--no-sandbox`, `--headless`, `--disable-gpu`, `--disable-dev-shm-usage`, '--single-process',
-                `--proxy-server=${proxy.url}`,
-                // Chrome skips the proxy for localhost by default; "<-loopback>" turns that off.
-                '--proxy-bypass-list=<-loopback>',
-            ],
-        })
+        const browser = await launchChrome(proxy.url)
 
         try {
             return await scrapeWith(browser, target, proxy, settings)
@@ -38,7 +29,7 @@ const scrapeModule = async ( url: string, settings: ScrapeSettings = defaultSett
 }
 
 async function scrapeWith(
-    browser: Awaited<ReturnType<typeof puppeteer.launch>>,
+    browser: Awaited<ReturnType<typeof launchChrome>>,
     target: URL,
     proxy: { blockedReason: string | null },
     settings: ScrapeSettings,

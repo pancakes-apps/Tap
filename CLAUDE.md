@@ -3,7 +3,8 @@
 Bun web scraper with a Vue 3 UI. `bun run dev` runs everything for development (open `http://localhost:5173`); `bun run start` builds the UI and serves the app on `http://localhost:3000`. `bun run typecheck` checks the server and the UI.
 
 - **UI:** `web/` — a Vue 3 + Vite app. `web/src/style.css` holds the design system; `web/src/components/` holds the components; `web/src/api.ts` calls the server; `web/src/stores/` holds the Pinia stores, which `pinia-plugin-persistedstate` saves in local storage (`persist`). Store only small things there: settings and links, never scraped pages.
-- **Backend:** `index.ts` (routes, and serves the built UI) and `services/` (scrape, URL checks, checking proxy). UI work doesn't touch these.
+- **Backend:** `index.ts` (routes, and serves the built UI) and `services/` (scrape, URL checks, checking proxy, Chrome launch). UI work doesn't touch these.
+- **Chrome:** `services/chrome.ts` is the only place that launches Chrome. Its sandbox stays on; `TAP_NO_SANDBOX=1` is the only way to turn it off (README, "Running on Linux and Docker"). Don't add `--no-sandbox` or `--single-process` to the launch flags.
 - **Shared:** `shared/scrape-settings.ts` holds the scraper settings' type, defaults and `parseSettings`. The server checks every request with it and the settings store repairs saved settings with it. A new setting goes there first, then into `services/scrape.ts` and `SettingsView.vue`. The defaults must keep Tap scraping the way it always has.
 
 ## UI: reuse the design system, don't rebuild it
