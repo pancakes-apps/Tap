@@ -42,6 +42,7 @@
 
     /* motion */
     --ease-bounce: cubic-bezier(0.3, 1.5, 0.5, 1);
+    --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
     --animate-shake: shake 360ms ease-in-out;
     --animate-pop: pop 280ms var(--ease-bounce);
 
@@ -99,6 +100,22 @@
 }
 
 /* ---------- Components ---------- */
+@keyframes drawer-out {
+    60% {
+        opacity: 1;
+    }
+    to {
+        translate: var(--drawer-from);
+        opacity: 0;
+    }
+}
+
+@keyframes drawer-backdrop-out {
+    to {
+        opacity: 0;
+    }
+}
+
 @layer components {
     /* Buttons: every pressable gets the offset shadow and the press-down */
     .btn,
@@ -323,12 +340,17 @@
 
     /* Ticket: a diner order slip, tilted a little, torn along a dashed line */
     .ticket {
-        @apply relative overflow-hidden rounded-xl border-2 border-corners bg-surface p-5 shadow-offset-md transition-[scale,box-shadow] duration-300 ease-(--ease-bounce) hover:scale-[1.03] hover:shadow-lift;
+        @apply relative overflow-hidden rounded-xl border-2 border-corners bg-surface p-5 shadow-offset-md transition-[scale,rotate,box-shadow] duration-300 ease-(--ease-bounce) hover:scale-[1.03] hover:shadow-lift;
     }
 
     .ticket:nth-child(3n + 1) { @apply -rotate-1; }
     .ticket:nth-child(3n + 2) { @apply rotate-[0.6deg]; }
     .ticket:nth-child(3n) { @apply -rotate-[0.4deg]; }
+
+    /* on hover each ticket swings a little further, like a slip on a rail */
+    .ticket:nth-child(3n + 1):hover { @apply -rotate-[2.5deg]; }
+    .ticket:nth-child(3n + 2):hover { @apply rotate-2; }
+    .ticket:nth-child(3n):hover { @apply rotate-[1.5deg]; }
 
     /* the dashed tear line, with a notch cut into each side */
     .ticket-tear {
@@ -358,48 +380,94 @@
         @apply grid size-6 place-items-center rounded-full text-paragraph/60 cursor-pointer transition-colors hover:bg-paragraph/10 hover:text-paragraph;
     }
 
-    /* Side panel: a modal <dialog> that slides in from the right (history).
-       It floats above the page, so it is the one place shadow-float is used. */
+    /* Side panel: a modal <dialog> over a blurred backdrop (history). A sheet
+       that rises from the bottom on phones; on larger screens it floats in from
+       the right, inset from the window edges. It floats, so shadow-float. */
     .drawer {
-        @apply fixed inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-md flex-col border-l-2 border-corners bg-background p-0 text-paragraph shadow-float;
-        transform: translateX(100%);
+        @apply fixed inset-x-0 top-auto bottom-0 m-0 flex h-[85dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-t-2xl border-2 border-b-0 border-corners bg-background p-0 text-paragraph shadow-float sm:inset-y-0 sm:right-0 sm:left-auto sm:m-3 sm:h-[calc(100dvh-1.5rem)] sm:w-[calc(100%-1.5rem)] sm:max-w-md sm:rounded-2xl sm:border-b-2;
+        --drawer-from: 0 100%;
+        /* opening: glides in and settles, with no overshoot */
         transition:
-            transform 320ms var(--ease-bounce),
-            overlay 320ms allow-discrete,
-            display 320ms allow-discrete;
+            translate 420ms var(--ease-smooth),
+            opacity 200ms ease-out,
+            overlay 420ms allow-discrete,
+            display 420ms allow-discrete;
+    }
+
+    @media (width >= 40rem) {
+        .drawer {
+            --drawer-from: calc(100% + 1.5rem) 0;
+        }
     }
 
     .drawer:not([open]) {
         @apply hidden;
-    }
-
-    .drawer[open] {
-        transform: none;
+        translate: var(--drawer-from);
+        opacity: 0;
+        transition: none;
     }
 
     @starting-style {
         .drawer[open] {
-            transform: translateX(100%);
+            translate: var(--drawer-from);
+            opacity: 0;
         }
     }
 
     .drawer::backdrop {
-        background: color-mix(in srgb, var(--color-paragraph) 30%, transparent);
+        background-color: color-mix(in srgb, var(--color-paragraph) 25%, transparent);
+        backdrop-filter: blur(8px);
         opacity: 0;
         transition:
-            opacity 240ms ease-out,
-            overlay 240ms allow-discrete,
-            display 240ms allow-discrete;
+            opacity 280ms ease-out,
+            overlay 420ms allow-discrete,
+            display 420ms allow-discrete;
     }
 
     .drawer[open]::backdrop {
         opacity: 1;
     }
 
+    /* closing: HistoryDrawer sets data-closing, plays this, then closes the
+       dialog. A little quicker than opening, speeding up as it leaves. */
+    .drawer[data-closing] {
+        animation: drawer-out 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    }
+
+    .drawer[data-closing]::backdrop {
+        animation: drawer-backdrop-out 280ms ease-in forwards;
+    }
+
     @starting-style {
         .drawer[open]::backdrop {
             opacity: 0;
         }
+    }
+
+    /* A collapsible group of rows inside a .drawer: a native <details> whose
+       <summary> holds a chevron, a name and a count. */
+    .drawer-group {
+        @apply overflow-hidden rounded-2xl border-2 border-corners bg-background shadow-offset-md;
+    }
+
+    .drawer-group > summary {
+        @apply flex cursor-pointer list-none items-center gap-3 px-5 py-4 transition-colors select-none hover:bg-paragraph/5;
+    }
+
+    .drawer-group > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .drawer-group > summary .icon:first-child {
+        @apply transition-transform duration-200;
+    }
+
+    .drawer-group:not([open]) > summary .icon:first-child {
+        @apply -rotate-90;
+    }
+
+    .drawer-group > summary ~ * {
+        @apply border-t-2 border-corners;
     }
 
     /* Onboarding tour: a modal <dialog> that only places things; the card inside
