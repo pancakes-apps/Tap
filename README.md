@@ -38,11 +38,13 @@ Runs everything with one command: the API server (restarts when its files change
 ```text
 index.ts          # Bun server: API routes + serves the built UI
 services/         # scraping, URL safety checks, checking proxy
+shared/           # scraper settings: types, defaults and checks (server and UI)
 web/              # Vue 3 + Vite UI (Tailwind CSS)
 ├── index.html
 └── src/
     ├── App.vue
-    └── components/
+    ├── components/
+    └── stores/   # Pinia stores, saved in local storage (settings, scraped links)
 scripts/dev.ts    # runs the API and UI dev servers together
 ```
 
@@ -64,6 +66,8 @@ HTML is converted to clean Markdown using [Turndown](https://github.com/mixmark-
 
 Open `http://localhost:3000` in your browser for the visual interface.
 
+**Settings** (top right) control the scraper: when a page counts as loaded, the timeout, JavaScript, which downloads to skip, which HTML tags to remove, the Markdown style and the user agent. They start from defaults and are saved in your browser's local storage, along with your last 20 scraped links (only the links, never the scraped pages).
+
 ### API
 
 Send a `POST` request to `/scrape` with a JSON body:
@@ -73,6 +77,16 @@ curl -X POST http://localhost:3000/scrape \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com"}'
 ```
+
+Add an optional `settings` object to change how the page is scraped. Leave out any field to keep its default; see `shared/scrape-settings.ts` for every field and its default:
+
+```bash
+curl -X POST http://localhost:3000/scrape \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "settings": {"waitUntil": "load", "removeTags": ["script", "style", "nav"], "markdown": {"headingStyle": "atx"}}}'
+```
+
+Invalid settings get a `400` with a plain-language `error`. A page that doesn't load within the timeout gets a `504`.
 
 **Response:**
 
@@ -92,6 +106,7 @@ curl -X POST http://localhost:3000/scrape \
 | [Bun](https://bun.sh) | Runtime & server |
 | [Vue](https://vuejs.org) + [Vite](https://vite.dev) | UI and its dev server/build |
 | [Tailwind CSS](https://tailwindcss.com) | Styling |
+| [Pinia](https://pinia.vuejs.org) + [pinia-plugin-persistedstate](https://prazdevs.github.io/pinia-plugin-persistedstate/) | UI state, saved in local storage |
 | [Puppeteer](https://pptr.dev) | Headless browser for scraping |
 | [Turndown](https://github.com/mixmark-io/turndown) | HTML to Markdown conversion |
 

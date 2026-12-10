@@ -2,11 +2,15 @@ import puppeteer from "puppeteer"
 import TurndownService from "turndown"
 import { startSafeProxy } from "./safe-proxy"
 import { assertPublicHttpUrl, UnsafeUrlError } from "./url"
+import { defaultSettings, type ScrapeSettings } from "../shared/scrape-settings"
 
-const BLOCKED_RESOURCE_TYPES = ['image', 'font', 'media']
+/** The page didn't finish loading within the timeout setting. */
+export class PageTimeoutError extends Error {}
+
 const INLINE_SCHEMES = ['data:', 'blob:']
 
-const scrapeModule = async ( url: string ) => {
+// `settings` must already be checked with parseSettings (shared/scrape-settings.ts).
+const scrapeModule = async ( url: string, settings: ScrapeSettings = defaultSettings() ) => {
     const target = await assertPublicHttpUrl(url)
 
     // All of Chrome's traffic goes through this proxy, which checks every address it connects to.
@@ -24,7 +28,7 @@ const scrapeModule = async ( url: string ) => {
         })
 
         try {
-            return await scrapeWith(browser, target, proxy)
+            return await scrapeWith(browser, target, proxy, settings)
         } finally {
             await browser.close()
         }
@@ -33,9 +37,18 @@ const scrapeModule = async ( url: string ) => {
     }
 }
 
-async function scrapeWith(browser: Awaited<ReturnType<typeof puppeteer.launch>>, target: URL, proxy: { blockedReason: string | null }) {
+async function scrapeWith(
+    browser: Awaited<ReturnType<typeof puppeteer.launch>>,
+    target: URL,
+    proxy: { blockedReason: string | null },
+    settings: ScrapeSettings,
+) {
     const page = await browser.newPage()
     let blockedNavigation: string | null = null
+
+    await page.setJavaScriptEnabled(settings.javaScript)
+    if (settings.userAgent) await page.setUserAgent(settings.userAgent)
+    const skipResources: string[] = settings.skipResources
 
     // Enable request interception FIRST
     await page.setRequestInterception(true)
@@ -44,7 +57,7 @@ async function scrapeWith(browser: Awaited<ReturnType<typeof puppeteer.launch>>,
     page.on('request', async (req) => {
         try {
             const requestUrl = req.url()
-            if (BLOCKED_RESOURCE_TYPES.includes(req.resourceType())) return await req.abort()
+            if (skipResources.includes(req.resourceType())) return await req.abort()
             if (!INLINE_SCHEMES.some((scheme) => requestUrl.startsWith(scheme))) {
                 await assertPublicHttpUrl(requestUrl)
             }
@@ -59,25 +72,28 @@ async function scrapeWith(browser: Awaited<ReturnType<typeof puppeteer.launch>>,
     });
 
     try {
-        await page.goto(target.href, { waitUntil: 'networkidle2' });
+        await page.goto(target.href, { waitUntil: settings.waitUntil, timeout: settings.timeoutSeconds * 1000 });
     } catch (err) {
         const reason = blockedNavigation ?? proxy.blockedReason
         if (reason) throw new UnsafeUrlError(`That page redirects somewhere that can't be scraped. ${reason}`)
+        if (err instanceof Error && err.name === 'TimeoutError') {
+            throw new PageTimeoutError(`That page took longer than ${settings.timeoutSeconds} seconds to load. Try again, or give it more time in Settings.`)
+        }
         throw err
     }
 
     console.log('Execute custom JavaScript on the page to manipulate DOM')
-    await page.evaluate(() => {
-        const tagsToRemove = ['style', 'script', 'link', 'svg', 'img', 'iframe', 'meta', 'noscript', 'head', 'video', 'source', 'image']
+    // tag names are checked against TAG_PATTERN, so they are safe as selectors
+    await page.evaluate((tagsToRemove: string[]) => {
         tagsToRemove.forEach(tag => {
             document.querySelectorAll(tag).forEach(el => el.remove())
         })
-    })
+    }, settings.removeTags)
 
     const modifiedHTML = await page.content()
 
     console.log('Converting modified html to markdown')
-    const turndownService = new TurndownService()
+    const turndownService = new TurndownService(settings.markdown)
     const modifiedHTMLAsMarkdown = turndownService.turndown(modifiedHTML)
 
     return {

@@ -1,6 +1,7 @@
 import path from 'node:path';
-import scrapeModule from './services/scrape';
+import scrapeModule, { PageTimeoutError } from './services/scrape';
 import { UnsafeUrlError } from './services/url';
+import { parseSettings, SettingsError } from './shared/scrape-settings';
 
 // The Vue UI, built by `vite build` (part of `bun run start`).
 const UI_DIR = path.join(import.meta.dir, 'web/dist');
@@ -17,12 +18,23 @@ const server = Bun.serve({
           return Response.json({ error: "Send a JSON body with a \"url\" string." }, { status: 400 })
         }
 
+        let settings
         try {
-          const siteData = await scrapeModule(url)
+          settings = parseSettings(body.settings)
+        } catch (err) {
+          if (err instanceof SettingsError) return Response.json({ error: err.message }, { status: 400 })
+          throw err
+        }
+
+        try {
+          const siteData = await scrapeModule(url, settings)
           return Response.json(siteData)
         } catch (err) {
           if (err instanceof UnsafeUrlError) {
             return Response.json({ error: err.message }, { status: 400 })
+          }
+          if (err instanceof PageTimeoutError) {
+            return Response.json({ error: err.message }, { status: 504 })
           }
 
           console.error(`Scrape failed for ${url}:`, err)
