@@ -1,192 +1,125 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue"
+import Icon from "./Icon.vue"
+
+const props = defineProps<{ url: string }>()
+const emit = defineEmits<{ cancel: [] }>()
+
+const host = computed(() => {
+  try {
+    return new URL(props.url).host
+  } catch {
+    return props.url
+  }
+})
+
+// The scraper's real steps, in order. The last one stays until the result arrives.
+const steps = ["Opening the page", "Waiting for it to finish loading", "Scraping off scripts and styles", "Turning it into Markdown"]
+const step = ref(0)
+const timer = setInterval(() => {
+  if (step.value < steps.length - 1) step.value++
+}, 2200)
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
 <template>
-  <div class="pancake-loader">
-    <div class="pancake-loader__scene">
-      <div class="pancake-loader__plate"></div>
-      <div class="pancake-loader__stack">
-        <div class="pancake-loader__pancake pancake-loader__pancake--1"></div>
-        <div class="pancake-loader__pancake pancake-loader__pancake--2"></div>
-        <div class="pancake-loader__pancake pancake-loader__pancake--3"></div>
-      </div>
-      <div class="pancake-loader__butter"></div>
-      <div class="pancake-loader__syrup pancake-loader__syrup--left"></div>
-      <div class="pancake-loader__syrup pancake-loader__syrup--right"></div>
+  <section class="flex flex-col items-center text-center" aria-busy="true">
+    <svg class="pan w-64" viewBox="0 0 260 170" role="img" aria-label="A pancake flipping in a pan">
+      <!-- steam -->
+      <g class="steam stroke-paragraph" fill="none" stroke-width="2.2" stroke-linecap="round">
+        <path d="M92 52 q-6 -8 0 -16 q6 -8 0 -16" />
+        <path d="M150 48 q-6 -8 0 -16 q6 -8 0 -16" style="animation-delay: 0.6s" />
+      </g>
+      <!-- flipping pancake -->
+      <g class="flip">
+        <ellipse cx="120" cy="104" rx="52" ry="12" class="fill-golden stroke-paragraph" stroke-width="2.5" />
+        <path d="M100 102 q6 -3 12 0 M126 106 q6 -3 12 0" fill="none" class="stroke-golden-deep" stroke-width="2.5" stroke-linecap="round" />
+      </g>
+      <!-- pan -->
+      <g class="pan-body">
+        <path d="M198 118 L250 108 a6 6 0 0 1 2 12 L200 130 Z" class="fill-paragraph" />
+        <path d="M44 114 h152 a6 6 0 0 1 6 6 c-4 18 -30 28 -82 28 s-78 -10 -82 -28 a6 6 0 0 1 6 -6 z" class="fill-paragraph" />
+        <ellipse cx="120" cy="115" rx="78" ry="9" class="fill-paragraph stroke-surface" stroke-opacity="0.25" stroke-width="2" />
+      </g>
+    </svg>
+
+    <h2 class="mt-6 text-2xl font-semibold tracking-brand">
+      Cooking up <span class="break-all">{{ host }}</span>
+    </h2>
+
+    <div class="relative mt-2 h-7 w-full overflow-hidden" aria-live="polite">
+      <Transition name="step" mode="out-in">
+        <p :key="step" class="text-paragraph/70">{{ steps[step] }}…</p>
+      </Transition>
     </div>
-    <p class="pancake-loader__text">Loading...</p>
-  </div>
+
+    <ol class="mt-4 flex gap-2" aria-hidden="true">
+      <li
+        v-for="(_, i) in steps"
+        :key="i"
+        class="h-1.5 w-4 rounded-full bg-paragraph/15 transition-all duration-500 data-reached:w-8 data-reached:bg-accent"
+        :data-reached="i <= step || undefined"
+      />
+    </ol>
+
+    <button type="button" class="btn-secondary btn-sm mt-8" @click="emit('cancel')">
+      <Icon name="x" />
+      Cancel
+    </button>
+  </section>
 </template>
 
 <style scoped>
-.pancake-loader {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 3rem 0;
+.flip {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: flip 1.8s cubic-bezier(0.45, 0, 0.35, 1) infinite;
 }
 
-.pancake-loader__scene {
-    position: relative;
-    width: 180px;
-    height: 200px;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
+.pan-body {
+    transform-box: view-box;
+    transform-origin: 230px 120px;
+    animation: toss 1.8s ease-in-out infinite;
 }
 
-.pancake-loader__plate {
-    position: absolute;
-    bottom: 0;
-    width: 160px;
-    height: 18px;
-    background: #E8E0D4;
-    border-radius: 50%;
-    border-bottom: 4px solid #D4C9BA;
-}
-
-.pancake-loader__stack {
-    position: absolute;
-    bottom: 10px;
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: center;
-}
-
-.pancake-loader__pancake {
-    width: 120px;
-    height: 30px;
-    border-radius: 50%;
-    background: linear-gradient(to bottom, #E0A430, #D4952A);
-    border-bottom: 4px solid #B87A1E;
-    margin-top: -6px;
+.steam path {
     opacity: 0;
-    transform: translateY(-100px) scaleX(0.3);
-    animation: pancake-drop 2.6s ease-in-out infinite;
+    animation: steam 2.4s ease-out infinite;
 }
 
-.pancake-loader__pancake--1 {
-    animation-delay: 0s;
+/* up, a full turn in the air, and a squashy landing */
+@keyframes flip {
+    0%, 12% { transform: translateY(0) rotate(0deg) scaleY(1); }
+    20% { transform: translateY(-4px) scaleY(1); }
+    50% { transform: translateY(-78px) rotate(180deg) scaleY(0.6); }
+    80% { transform: translateY(0) rotate(360deg) scaleY(1); }
+    86% { transform: translateY(2px) rotate(360deg) scale(1.06, 0.85); }
+    100% { transform: translateY(0) rotate(360deg) scale(1, 1); }
 }
 
-.pancake-loader__pancake--2 {
-    animation-delay: 0.45s;
-    width: 110px;
+@keyframes toss {
+    0%, 10%, 30%, 100% { transform: rotate(0deg); }
+    18% { transform: rotate(5deg); }
 }
 
-.pancake-loader__pancake--3 {
-    animation-delay: 0.9s;
-    width: 98px;
+@keyframes steam {
+    0% { opacity: 0; transform: translateY(8px); }
+    40% { opacity: 0.35; }
+    100% { opacity: 0; transform: translateY(-10px); }
 }
 
-.pancake-loader__butter {
-    position: absolute;
-    bottom: 98px;
-    width: 24px;
-    height: 16px;
-    background: #F5D563;
-    border-radius: 4px;
-    border-bottom: 3px solid #E0BF3A;
+.step-enter-active,
+.step-leave-active {
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.step-enter-from {
     opacity: 0;
-    transform: translateY(-50px);
-    animation: pancake-drop 2.6s ease-in-out infinite;
-    animation-delay: 1.35s;
+    transform: translateY(10px);
 }
 
-.pancake-loader__syrup {
-    position: absolute;
-    background: #89551d;
-    border-radius: 0 0 8px 8px;
+.step-leave-to {
     opacity: 0;
-    animation: pancake-drip 2.6s ease-in-out infinite;
-    animation-delay: 1.7s;
-}
-
-.pancake-loader__syrup--left {
-    bottom: 52px;
-    left: 44px;
-    width: 8px;
-    height: 0;
-}
-
-.pancake-loader__syrup--right {
-    bottom: 58px;
-    right: 42px;
-    width: 7px;
-    height: 0;
-}
-
-.pancake-loader__text {
-    margin-top: 2rem;
-    font-size: 14px;
-    color: #888;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-}
-
-/* Keyframes */
-
-@keyframes pancake-drop {
-    0% {
-        opacity: 0;
-        transform: translateY(-100px) scaleX(0.3);
-    }
-
-    8% {
-        opacity: 1;
-    }
-
-    15% {
-        opacity: 1;
-        transform: translateY(5px) scaleX(1.18);
-    }
-
-    22% {
-        transform: translateY(0) scaleX(1);
-    }
-
-    70% {
-        opacity: 1;
-        transform: translateY(0) scaleX(1);
-    }
-
-    85% {
-        opacity: 0;
-        transform: translateY(0) scaleX(1);
-    }
-
-    100% {
-        opacity: 0;
-        transform: translateY(-100px) scaleX(0.3);
-    }
-}
-
-@keyframes pancake-drip {
-    0% {
-        opacity: 0;
-        height: 0;
-    }
-
-    68% {
-        opacity: 0;
-        height: 0;
-    }
-
-    72% {
-        opacity: 0.9;
-    }
-
-    80% {
-        height: 26px;
-        opacity: 0.9;
-    }
-
-    85% {
-        height: 26px;
-        opacity: 0;
-    }
-
-    100% {
-        opacity: 0;
-        height: 0;
-    }
+    transform: translateY(-10px);
 }
 </style>

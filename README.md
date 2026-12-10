@@ -101,7 +101,13 @@ curl -X POST http://localhost:3000/scrape \
 
 This project is licensed under the [MIT License](LICENSE).
 
-<div align="center">
-  <br />
-  Made with ❤️ by Pancakes
-</div>
+## Name and logo
+
+The code is yours to use, change and share, including for commercial work. The names "Tap" and "Pancakes" and their logos aren't covered by the license: if you share a changed version, please give it its own name and icon. Talking about the app, linking to it, or saying your project is based on it is always welcome. See [TRADEMARKS.md](TRADEMARKS.md) for the details.
+
+---
+
+<p align="center">
+  🥞 Made with ❤️ by <a href="https://usepancakes.com">Pancakes</a><br>
+A stack of simple apps, built to help one pancake at a time.
+</p>
