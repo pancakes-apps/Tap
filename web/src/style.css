@@ -1,11 +1,345 @@
+/*
+    Pancakes theme: the single source of styles for Tap's UI.
+    Values follow the Pancakes Brand Guidelines V1.0; docs/pancakes-design-theme.md
+    has the full spec and CLAUDE.md the rules for using it.
+*/
 @import "tailwindcss";
 
-body {
-    font-family: "Instrument Sans", system-ui;
+/* ---------- Tokens: hex/rgb values live here and nowhere else ---------- */
+@theme static {
+    --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+
+    /* core palette (brand names in comments; token names match the other Pancakes apps) */
+    --color-background: #FDF0DD; /* Batter: every background, ~60% of a screen */
+    --color-paragraph: #14142E;  /* Midnight: all text, icons, dividers, ~25% */
+    --color-accent: #FCAB49;     /* Maple: primary buttons, active and selected states, ~10%. Never text on light. */
+    --color-corners: #DDDDDD;    /* Flour: 2px borders and the flat offset shadow, ~5% */
+    --color-surface: #FFFFFF;    /* raised cards on the page; the page itself is never white */
+
+    /* functional (not in the brand guidelines; chosen to pass 4.5:1 on Batter and white) */
+    --color-danger: #B3261E;     /* 5.8:1 on Batter */
+    --color-success: #1E7A46;    /* 4.8:1 on Batter */
+
+    /* status pills */
+    --color-state-new: #A5F3FC;
+    --color-state-learning: #FED7AA;
+    --color-state-review: #A7F3D0;
+
+    /* garnish: illustrations and the loader only, never UI backgrounds or text */
+    --color-golden: #FFA528;
+    --color-butter: #FFEAA8;
+    --color-strawberry: #EF476F;
+    --color-blueberry: #3A5C8E;
+    --color-leaf: #A7C957;
+    --color-golden-deep: #E58A1F; /* pancake edges in illustrations */
+    --color-syrup: #B8641A;       /* syrup in illustrations */
+
+    /* type */
+    --tracking-brand: -0.02em;   /* titles and the wordmark */
+
+    /* motion */
+    --ease-bounce: cubic-bezier(0.3, 1.5, 0.5, 1);
+    --animate-shake: shake 360ms ease-in-out;
+    --animate-pop: pop 280ms var(--ease-bounce);
+
+    @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20%, 60% { transform: translateX(-6px); }
+        40%, 80% { transform: translateX(6px); }
+    }
+
+    @keyframes drip {
+        from { transform: scaleY(0); }
+        to { transform: scaleY(1); }
+    }
+
+    @keyframes pop {
+        from { transform: scale(0.5); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
+    }
+
+    /* hard "sticker" shadows: zero blur, never on floating layers */
+    --shadow-offset-sm: 0 2px 0 0 var(--color-corners);
+    --shadow-offset-md: 0 4px 0 0 var(--color-corners);
+    --shadow-offset-lg: 0 8px 0 0 var(--color-corners);
+    /* soft shadow: floating, non-pressable layers only (toasts, floating nav) */
+    --shadow-float: 0 20px 25px -5px rgb(20 20 46 / 0.1), 0 8px 10px -6px rgb(20 20 46 / 0.1);
 }
 
-h1,
-h2,
-h3 {
-    font-family: "Sansita Swashed", system-ui;
+/* ---------- Base ---------- */
+@layer base {
+    body {
+        @apply bg-background font-sans text-paragraph antialiased;
+    }
+
+    /* every focusable control gets a visible 2px Maple ring */
+    :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, ::before, ::after {
+            animation-duration: 1ms !important;
+            animation-delay: 0ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 1ms !important;
+        }
+    }
+}
+
+/* ---------- Components ---------- */
+@layer components {
+    /* Buttons: every pressable gets the offset shadow and the press-down */
+    .btn,
+    .btn-secondary,
+    .btn-toggle {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm tracking-wider cursor-pointer select-none transition-all duration-150 active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    /* primary: Midnight label on Maple, never white */
+    .btn {
+        @apply border-2 border-corners bg-accent font-semibold text-paragraph shadow-offset-md;
+    }
+
+    /* secondary / back / cancel: outline with a Midnight label (Maple text fails contrast) */
+    .btn-secondary,
+    .btn-toggle {
+        @apply border-3 border-corners bg-surface/60 font-semibold text-paragraph shadow-offset-sm hover:bg-surface;
+    }
+
+    /* toggle pair: the pressed one reads as primary */
+    .btn-toggle[aria-pressed="true"] {
+        @apply border-2 bg-accent shadow-offset-md hover:bg-accent;
+    }
+
+    .btn-sm {
+        @apply px-3 py-1.5 text-xs;
+    }
+
+    .btn-lg {
+        @apply px-6 py-3 text-base;
+    }
+
+    /* inline outline icon; size it with size-* */
+    .icon {
+        @apply inline-block size-[1.15em] shrink-0;
+    }
+
+    /* Form fields */
+    .input {
+        @apply w-full min-w-0 rounded-xl border-2 border-corners bg-paragraph/5 px-4 py-3 text-base text-paragraph transition-colors duration-150 placeholder:text-paragraph/60 focus:border-accent;
+    }
+
+    /* label above a field: 18 / 700 */
+    .field-label {
+        @apply mb-2 block text-lg font-bold;
+    }
+
+    .hint {
+        @apply text-sm text-paragraph/70;
+    }
+
+    .field-error {
+        @apply text-sm text-danger;
+    }
+
+    /* Maple tip box */
+    .notice {
+        @apply rounded-xl border-2 border-accent/40 bg-accent/20 px-4 py-3 text-start text-sm;
+    }
+
+    /* row wrapping a radio or checkbox; highlights itself when checked */
+    .option-card {
+        @apply flex flex-wrap items-center gap-2 rounded-xl border-2 border-corners px-3 py-2 cursor-pointer transition-colors duration-150 hover:bg-accent/5;
+    }
+
+    .option-card:has(input:checked) {
+        @apply border-accent bg-accent/10;
+    }
+
+    .option-card input[type="radio"],
+    .option-card input[type="checkbox"] {
+        accent-color: var(--color-accent);
+    }
+
+    /* Pills / badges */
+    .pill {
+        @apply inline-flex items-center gap-1 rounded-full border-2 px-3 py-0.5 text-xs font-semibold text-paragraph;
+    }
+
+    .pill-new {
+        @apply border-state-new bg-state-new;
+    }
+
+    .pill-ok {
+        @apply border-state-review bg-state-review;
+    }
+
+    .pill-warn {
+        @apply border-state-learning bg-state-learning;
+    }
+
+    .pill-danger {
+        @apply border-danger/40 bg-danger/10 text-danger;
+    }
+
+    .pill-muted {
+        @apply border-corners text-paragraph/70;
+    }
+
+    .pill-accent {
+        @apply border-accent/40 bg-accent/30;
+    }
+
+    /* Tabs: state comes from aria-selected */
+    .tab {
+        @apply rounded-xl px-3 py-1.5 text-sm font-medium text-paragraph/70 cursor-pointer transition-colors duration-150 hover:bg-accent/10 hover:text-paragraph;
+    }
+
+    .tab[aria-selected="true"] {
+        @apply bg-accent text-paragraph;
+    }
+
+    /* Surfaces */
+    .card {
+        @apply rounded-2xl border-2 border-corners bg-surface p-6 shadow-offset-md;
+    }
+
+    .scroll-pane {
+        @apply max-h-[70vh] overflow-auto;
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--color-paragraph) 30%, transparent) transparent;
+    }
+
+    /* Example link chip: a small pressable sticker */
+    .chip {
+        @apply inline-flex items-center gap-1.5 rounded-full border-2 border-corners bg-surface px-3 py-1 text-sm text-paragraph/80 shadow-offset-sm cursor-pointer transition-all duration-150 hover:border-accent hover:text-paragraph active:translate-y-0.5 active:shadow-none;
+    }
+
+    /* Two-option switch: data-active on .segmented moves the Maple thumb */
+    .segmented {
+        @apply relative inline-grid grid-cols-2 rounded-full border-2 border-corners bg-surface p-1 shadow-offset-sm;
+    }
+
+    .segmented-thumb {
+        @apply absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-accent transition-transform duration-300 ease-(--ease-bounce);
+    }
+
+    .segmented[data-active="second"] .segmented-thumb {
+        @apply translate-x-full;
+    }
+
+    .segmented-option {
+        @apply relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold text-paragraph/70 cursor-pointer transition-colors duration-200 aria-pressed:text-paragraph;
+    }
+
+    /* A small fact about the result: number + label */
+    .stat {
+        @apply inline-flex items-baseline gap-1.5 rounded-full border-2 border-corners bg-surface/70 px-3 py-1 text-sm text-paragraph/70;
+    }
+
+    .stat b {
+        @apply font-semibold text-paragraph tabular-nums;
+    }
+
+    /* Scraped text with line numbers: one .code-line per line */
+    .code-view {
+        @apply text-sm leading-6;
+        counter-reset: line;
+    }
+
+    .code-line {
+        @apply grid grid-cols-[3.5rem_1fr] whitespace-pre-wrap break-words;
+        counter-increment: line;
+    }
+
+    .code-line::before {
+        @apply select-none pr-4 text-right text-paragraph/60 tabular-nums;
+        content: counter(line);
+    }
+
+    /* Typography */
+    .display {
+        @apply font-bold leading-[1.05] tracking-[-0.035em];
+    }
+
+    .page-title {
+        @apply text-4xl font-semibold tracking-brand;
+    }
+
+    /* large but Regular, so it reads like an editorial heading */
+    .section-heading {
+        @apply text-xl font-normal md:text-3xl;
+    }
+
+    /* "pancakes": Instrument Sans SemiBold, lowercase, -2% */
+    .wordmark {
+        @apply font-semibold lowercase tracking-brand;
+    }
+
+    /* Syrup band: the full-width Maple strip on the start screen.
+       Maple is the ground here, so controls on it swap Maple for Midnight and white. */
+    .band {
+        @apply relative bg-accent;
+        margin-inline: calc(50% - 50vw);
+    }
+
+    .band :focus-visible,
+    [data-band] :focus-visible {
+        outline-color: var(--color-paragraph);
+    }
+
+    /* no border or ring on the band: a soft Midnight edge shows focus instead */
+    .band .input {
+        @apply border-transparent bg-surface focus:border-paragraph/30;
+    }
+
+    .band .input:focus-visible {
+        outline: none;
+    }
+
+    /* danger text fails contrast on Maple, so the error sits on a white tag */
+    .band .field-error {
+        @apply w-fit rounded-lg bg-surface px-3 py-1.5;
+    }
+
+    /* the drips hanging off the band; each one pours once when the screen appears */
+    .band-drip {
+        @apply absolute top-full block h-auto fill-accent;
+        transform-origin: top;
+        animation: drip 900ms var(--ease-bounce) both;
+    }
+
+    /* Ticket: a diner order slip, tilted a little, torn along a dashed line */
+    .ticket {
+        @apply relative overflow-hidden rounded-xl border-2 border-corners bg-surface p-5 shadow-offset-md;
+    }
+
+    .ticket:nth-child(3n + 1) { @apply -rotate-1; }
+    .ticket:nth-child(3n + 2) { @apply rotate-[0.6deg]; }
+    .ticket:nth-child(3n) { @apply -rotate-[0.4deg]; }
+
+    /* the dashed tear line, with a notch cut into each side */
+    .ticket-tear {
+        @apply relative -mx-5 my-4 border-t-2 border-dashed border-corners;
+    }
+
+    .ticket-tear::before,
+    .ticket-tear::after {
+        @apply absolute -top-[13px] size-6 rounded-full border-2 border-corners bg-background;
+        content: "";
+    }
+
+    .ticket-tear::before { @apply -left-[14px]; }
+    .ticket-tear::after { @apply -right-[14px]; }
+
+    /* Progress bar */
+    .progress {
+        @apply h-2 w-full overflow-hidden rounded-full bg-accent/20;
+    }
+
+    .progress-bar {
+        @apply h-full rounded-full bg-accent transition-[width] duration-300;
+    }
 }

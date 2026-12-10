@@ -3,17 +3,22 @@ export interface ScrapeResult {
   site_data_as_markdown: string
 }
 
-/** Calls `POST /scrape`. Throws an Error whose message is safe to show the user. */
-export async function scrape(url: string): Promise<ScrapeResult> {
+/**
+ * Calls `POST /scrape`. Throws an Error whose message is safe to show the user,
+ * or a DOMException named "AbortError" if `signal` cancels it.
+ */
+export async function scrape(url: string, signal?: AbortSignal): Promise<ScrapeResult> {
   let res: Response
   try {
     res = await fetch("/scrape", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
+      signal,
     })
-  } catch {
-    throw new Error("Couldn't reach the server.")
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw new Error("Couldn't reach Tap's server. Check that it's running.")
   }
 
   const data = await res.json().catch(() => ({}))
