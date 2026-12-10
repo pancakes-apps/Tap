@@ -42,6 +42,11 @@ const facts: { icon: IconName; title: string; text: string }[] = [
     text: "Links to localhost, your router or your home network are turned away, even when a page tries to redirect there.",
   },
   {
+    icon: "lock",
+    title: "Every page opens in a sandbox",
+    text: "Chrome keeps each page in a locked box, so even a page that breaks the browser can't reach your files.",
+  },
+  {
     icon: "file",
     title: "Copy it or save it as a .md file",
     text: "Copy the Markdown or HTML in one click, or download it, ready for your notes, docs or an AI prompt.",

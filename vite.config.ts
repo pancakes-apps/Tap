@@ -19,6 +19,7 @@ export default defineConfig({
     // In development the UI runs on Vite; API calls are forwarded to the Bun server.
     proxy: {
       "/scrape": `http://localhost:${apiPort}`,
+      "/status": `http://localhost:${apiPort}`,
     },
   },
 })

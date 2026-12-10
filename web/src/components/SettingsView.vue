@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { onMounted, ref, watch } from "vue"
 import { storeToRefs } from "pinia"
 import Icon from "./Icon.vue"
+import { getServerStatus, type ServerStatus } from "../api"
 import { useSettingsStore } from "../stores/settings"
 import {
   BULLET_MARKERS,
@@ -15,6 +16,13 @@ import {
 } from "../../../shared/scrape-settings"
 
 const emit = defineEmits<{ back: [] }>()
+
+// The sandbox is set where Tap runs (TAP_NO_SANDBOX in .env), so it's read from the server.
+const SANDBOX_DOCS = "https://github.com/pancakes-apps/Tap#running-on-linux-and-docker"
+const status = ref<ServerStatus | null>(null)
+onMounted(async () => {
+  status.value = await getServerStatus()
+})
 
 const store = useSettingsStore()
 const { settings, isDefault } = storeToRefs(store)
@@ -278,6 +286,34 @@ function reset() {
         >
         <p v-if="userAgentError" id="ua-hint" class="field-error mt-1">{{ userAgentError }}</p>
         <p v-else id="ua-hint" class="hint mt-1">How Tap introduces itself to websites. Some sites show different pages to different browsers.</p>
+
+        <!-- sandbox: set in Tap's config on the server, not in this browser -->
+        <div class="mt-6">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="field-label">Sandbox</h4>
+            <span v-if="status?.chromeSandbox === true" class="pill pill-ok">
+              <Icon name="lock" class="size-3.5" />
+              On
+            </span>
+            <span v-else-if="status?.chromeSandbox === false" class="pill pill-warn">Off</span>
+          </div>
+          <p class="hint mt-1">
+            Chrome opens every page in a locked box, so even a page that breaks the browser can't reach your files.
+            It's on for everyone by default.
+          </p>
+          <p v-if="status?.chromeSandbox === false" class="hint mt-2">
+            It's off because <code class="font-semibold">TAP_NO_SANDBOX</code> is set in Tap's config.
+            To turn it back on, remove it from the <code class="font-semibold">.env</code> file in Tap's folder (or from how you start Tap) and restart Tap.
+          </p>
+          <p v-else class="hint mt-2">
+            This isn't saved in the browser: it's part of Tap's config. Only if Chrome can't start on your machine,
+            turn it off by adding <code class="font-semibold">TAP_NO_SANDBOX=1</code> to the <code class="font-semibold">.env</code> file in Tap's folder, then restart Tap.
+          </p>
+          <a :href="SANDBOX_DOCS" target="_blank" rel="noopener" class="btn-secondary btn-sm mt-3">
+            <Icon name="github" />
+            Running on Linux and Docker
+          </a>
+        </div>
       </section>
     </div>
   </section>

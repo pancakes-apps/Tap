@@ -78,6 +78,11 @@
         @apply bg-background font-sans text-paragraph antialiased;
     }
 
+    /* Instrument Sans is the only typeface, code included */
+    code, kbd, samp, pre {
+        font-family: inherit;
+    }
+
     /* every focusable control gets a visible 2px Maple ring */
     :focus-visible {
         outline: 2px solid var(--color-accent);

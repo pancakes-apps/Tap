@@ -49,6 +49,8 @@ If none of that is possible, start Tap without the sandbox:
 TAP_NO_SANDBOX=1 bun run start
 ```
 
+To keep it that way, put `TAP_NO_SANDBOX=1` in a `.env` file in Tap's folder instead: Bun reads it every time Tap starts. Settings, under Browser, shows whether the sandbox is on.
+
 Only do this where you'd trust the pages you scrape, or inside a container that keeps Tap away from the rest of the machine. Tap prints a warning at startup while it's set.
 
 ### Project layout

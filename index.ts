@@ -10,6 +10,10 @@ const UI_DIR = path.join(import.meta.dir, 'web/dist');
 const server = Bun.serve({
   port: Number(Bun.env.PORT ?? 3000),
   routes: {
+    // What the UI shows about how this server runs Chrome (Settings, "Sandbox").
+    "/status": {
+      GET: () => Response.json({ chromeSandbox: !sandboxDisabled }),
+    },
     "/scrape": {
       POST: async (req) =>  {
         const body = await req.json().catch(() => null)

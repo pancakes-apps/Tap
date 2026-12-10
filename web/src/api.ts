@@ -27,3 +27,20 @@ export async function scrape(url: string, settings: ScrapeSettings, signal?: Abo
   if (!res.ok) throw new Error(data.error || "Something went wrong while scraping.")
   return data
 }
+
+export interface ServerStatus {
+  /** False when Tap was started with TAP_NO_SANDBOX (see the README). */
+  chromeSandbox: boolean
+}
+
+/** Calls `GET /status`. Returns null when the server can't be reached. */
+export async function getServerStatus(): Promise<ServerStatus | null> {
+  try {
+    const res = await fetch("/status")
+    if (!res.ok) return null
+    const data = await res.json()
+    return typeof data?.chromeSandbox === "boolean" ? data : null
+  } catch {
+    return null
+  }
+}
