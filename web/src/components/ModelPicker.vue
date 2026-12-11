@@ -2,13 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue"
 import { storeToRefs } from "pinia"
 import Icon from "./Icon.vue"
-import { lookupModel } from "../api"
+import { listModels, lookupModel } from "../api"
 import { useSettingsStore } from "../stores/settings"
 import {
   EXAMPLE_MODEL,
   shortModelName,
   type DeviceMemory,
   type Fit,
+  type InstalledModel,
   type ModelLookup,
   type RatedQuant,
 } from "../../../shared/model-lookup"
@@ -22,15 +23,10 @@ const TOKENS_URL = "https://huggingface.co/settings/tokens"
 
 const { llm, hfToken } = storeToRefs(useSettingsStore())
 
-/** A model already on this computer. */
-interface InstalledModel {
-  model: string
-  quantFile: string
-  quant: string
-  size?: number
-}
-// Filled by ticket 03's "models used before" route; empty until that lands.
+// Models already on this computer, newest first, from GET /llm/models.
 const installed = ref<InstalledModel[]>([])
+/** Each model once, for the name field's suggestions. */
+const usedNames = computed(() => [...new Set(installed.value.map((m) => m.model))])
 
 const name = ref(llm.value.model)
 const result = ref<ModelLookup | null>(null)
@@ -104,10 +100,10 @@ function tryExample() {
 
 async function pickInstalled(m: InstalledModel) {
   name.value = m.model
-  await lookup(m.quantFile)
+  await lookup(m.file)
   // the model may already have been shown, with another of its sizes picked
-  if (result.value && shownFor.value === m.model && result.value.quants.some((q) => q.file === m.quantFile && q.fit !== "too-big")) {
-    draftQuant.value = m.quantFile
+  if (result.value && shownFor.value === m.model && result.value.quants.some((q) => q.file === m.file && q.fit !== "too-big")) {
+    draftQuant.value = m.file
   }
 }
 
@@ -131,10 +127,15 @@ function use() {
   emit("use")
 }
 
-onMounted(() => {
+const listController = new AbortController()
+onMounted(async () => {
   if (name.value) lookup()
+  installed.value = await listModels(listController.signal)
 })
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => {
+  controller?.abort()
+  listController.abort()
+})
 
 // The info tip by the title: shows on hover, and a click pins it open until a click elsewhere or Esc.
 const tipHover = ref(false)
@@ -185,7 +186,7 @@ function describeDevice(d: DeviceMemory): string {
   return `${GPU_NAMES[d.gpu] ?? `GPU (${d.gpu})`} with ${formatBytes(d.vramFree)} free, ${ram}.`
 }
 
-const quantLabel = (q: RatedQuant) => (q.quant === "UNKNOWN" ? q.file : q.quant)
+const quantLabel = (q: Pick<RatedQuant, "quant" | "file">) => (q.quant === "UNKNOWN" ? q.file : q.quant)
 </script>
 
 <template>
@@ -248,15 +249,15 @@ const quantLabel = (q: RatedQuant) => (q.quant === "UNKNOWN" ? q.file : q.quant)
       <legend class="field-label">Your models</legend>
       <p class="hint -mt-1 mb-3">Double-click one to use it.</p>
       <div class="grid gap-2">
-        <label v-for="m in installed" :key="m.quantFile" class="option-card select-none" @dblclick="useInstalled(m)">
+        <label v-for="m in installed" :key="`${m.model}/${m.file}`" class="option-card select-none" @dblclick="useInstalled(m)">
           <input
             type="radio"
             name="installed-model"
-            :checked="m.model === shownFor && m.quantFile === draftQuant"
+            :checked="m.model === shownFor && m.file === draftQuant"
             @change="pickInstalled(m)"
           >
           <span class="font-semibold">{{ shortModelName(m.model) }}</span>
-          <span class="hint">{{ m.quant }}<template v-if="m.size"> · {{ formatBytes(m.size) }}</template></span>
+          <span class="hint">{{ quantLabel(m) }} · {{ formatBytes(m.size) }}</span>
         </label>
       </div>
       <button v-if="!addOpen" type="button" class="btn-secondary btn-sm mt-3" @click="addOpen = true">
@@ -282,8 +283,13 @@ const quantLabel = (q: RatedQuant) => (q.quant === "UNKNOWN" ? q.file : q.quant)
             :placeholder="EXAMPLE_MODEL"
             :aria-invalid="error ? 'true' : undefined"
             aria-describedby="model-hint"
+            :list="usedNames.length ? 'used-models' : undefined"
             @change="lookup()"
           >
+          <!-- models used before, suggested as you type -->
+          <datalist v-if="usedNames.length" id="used-models">
+            <option v-for="n in usedNames" :key="n" :value="n" />
+          </datalist>
           <button type="submit" class="btn-secondary shrink-0" :disabled="loading">
             {{ loading ? "Looking up…" : "Look up" }}
           </button>
