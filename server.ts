@@ -4,13 +4,14 @@ import { analysePage } from './services/analyser';
 import { createHuggingFace, HuggingFaceAccessError, HuggingFaceUnreachableError, isRepoId } from './services/huggingface';
 import { downloadModel, ModelDownloadError } from './services/model-download';
 import { lookupModel, ModelLookupError } from './services/model-lookup';
-import type { LoadedModel, ModelRunner } from './services/model-runner';
+import { GrammarError, type LoadedModel, type ModelRunner } from './services/model-runner';
 import { createModelStore } from './services/model-store';
 import { createRunManager, type Run } from './services/run-manager';
 import { createRunRecords } from './services/run-record';
 import scrapeModule, { PageTimeoutError } from './services/scrape';
 import { UnsafeUrlError } from './services/url';
 import type { PageAnalysis } from './shared/analysis';
+import { LlmSettingsError, parseLlmSettings, type LlmSettings } from './shared/llm-settings';
 import { parseSettings, SettingsError, type ScrapeSettings } from './shared/scrape-settings';
 
 // The Vue UI, built by `vite build` (part of `bun run start`).
@@ -105,7 +106,15 @@ const MODEL_TOO_BIG = "Couldn't load the model on this computer. It may need mor
 const CANCELLED = "You cancelled the run."
 const MODEL_IN_USE = "Tap is using this model to read a page right now. Wait for the run to finish or cancel it, then delete the model."
 
-type LlmRequest = { url: string; settings: ScrapeSettings; model: string; file: string; token?: string }
+/** The plain error for fields no grammar could be built for. */
+function noGrammar(llmSettings: LlmSettings): string {
+  const keys = llmSettings.fields.map((f) => f.key)
+  return keys.length
+    ? `Tap couldn't turn your fields (${keys.join(", ")}) into a shape the model can follow. Try other keys or types, then try again.`
+    : RUN_FAILED
+}
+
+type LlmRequest = { url: string; settings: ScrapeSettings; llmSettings: LlmSettings; model: string; file: string; token?: string }
 
 /** How an LLM run ended, and the response for it. */
 type RunOutcome =
@@ -157,7 +166,7 @@ export function startServer(options: ServerOptions) {
 
   /** One LLM run, from scrape to results. Releases the model before it returns. */
   async function analyseRun(run: Run, request: LlmRequest): Promise<RunOutcome> {
-    const { url, settings, model, file, token } = request
+    const { url, settings, llmSettings, model, file, token } = request
     const { signal } = run
 
     let page
@@ -186,7 +195,10 @@ export function startServer(options: ServerOptions) {
     run.stage("loading-model", "Loading the model")
     let loaded: LoadedModel
     try {
-      loaded = await options.runner.load(modelPath)
+      loaded = await options.runner.load(modelPath, {
+        cpuOnly: llmSettings.device === "cpu",
+        contextSize: llmSettings.contextSize ?? undefined,
+      })
     } catch (err) {
       if (signal.aborted) return cancelled()
       console.error(`Couldn't load ${model}/${file}:`, err)
@@ -197,15 +209,24 @@ export function startServer(options: ServerOptions) {
       if (signal.aborted) return cancelled()
       const record = runRecords.start({ url, model, file })
       const analysis = await analysePage(page.site_data_as_markdown, loaded, {
+        settings: llmSettings,
         signal,
         onSection: record.write,
         onSectionStart: run.analysing,
       })
       run.stage("writing-results", "Putting the results together")
-      const result: PageAnalysis = { analysis_markdown: analysis.markdown, facts: analysis.facts }
+      const result: PageAnalysis = {
+        ...(analysis.markdown !== undefined && { analysis_markdown: analysis.markdown }),
+        ...(analysis.facts && { facts: analysis.facts }),
+        ...(analysis.fields && { fields: analysis.fields }),
+      }
       return { end: "done", response: Response.json({ ...page, ...result }) }
     } catch (err) {
       if (signal.aborted) return cancelled()
+      if (err instanceof GrammarError) {
+        console.error(`No grammar for the fields of ${url}:`, err)
+        return failed(Response.json({ error: noGrammar(llmSettings) }, { status: 500 }))
+      }
       console.error(`The analysis of ${url} failed:`, err)
       return failed(Response.json({ error: RUN_FAILED }, { status: 500 }))
     } finally {
@@ -279,8 +300,8 @@ export function startServer(options: ServerOptions) {
       },
       // Scrapes a page like /scrape, then has a local model read it: downloads the
       // model if needed, loads it, analyses the page and always releases the model.
-      // Body: { url, settings, model, file, token? }. Returns the scrape result plus
-      // analysis_markdown and facts. One run at a time; GET /llm/progress follows it
+      // Body: { url, settings, llmSettings?, model, file, token? }. Returns the scrape
+      // result plus analysis_markdown, facts and fields (each only when asked for). One run at a time; GET /llm/progress follows it
       // and POST /llm/cancel (or closing the request) stops it.
       "/llm/scrape": {
         POST: async (req, server) => {
@@ -299,6 +320,13 @@ export function startServer(options: ServerOptions) {
           if (typeof file !== "string" || !file.trim()) {
             return Response.json({ error: "Add the model file to use in \"file\". Look the model up to see its files." }, { status: 400 })
           }
+          let llmSettings: LlmSettings
+          try {
+            llmSettings = parseLlmSettings(body.llmSettings)
+          } catch (err) {
+            if (err instanceof LlmSettingsError) return Response.json({ error: err.message }, { status: 400 })
+            throw err
+          }
 
           const run = runs.start({ model: model.trim(), file })
           if (!run) {
@@ -310,7 +338,7 @@ export function startServer(options: ServerOptions) {
 
           let outcome: RunOutcome
           try {
-            outcome = await analyseRun(run, { ...request, model: model.trim(), file, token })
+            outcome = await analyseRun(run, { ...request, llmSettings, model: model.trim(), file, token })
           } catch (err) {
             console.error(`The LLM run for ${request.url} failed:`, err)
             outcome = await failed(Response.json({ error: RUN_FAILED }, { status: 500 }))

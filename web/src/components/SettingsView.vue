@@ -2,6 +2,7 @@
 import { nextTick, onMounted, ref, watch } from "vue"
 import { storeToRefs } from "pinia"
 import Icon from "./Icon.vue"
+import NumberField from "./NumberField.vue"
 import { deleteModel, getModels, getServerStatus, type ModelList, type ServerStatus } from "../api"
 import { formatBytes, quantLabel } from "../format"
 import { shortModelName, type InstalledModel } from "../../../shared/model-lookup"
@@ -16,8 +17,52 @@ import {
   type ResourceType,
   type WaitUntil,
 } from "../../../shared/scrape-settings"
+import {
+  CONTEXT_SIZE_RANGE,
+  FACTS_RANGE,
+  FIELD_TYPE_LABELS,
+  FIELD_TYPES,
+  fieldDescriptionProblem,
+  fieldKeyProblem,
+  KEY_POINTS_RANGE,
+  MAX_FIELD_DESCRIPTION_LENGTH,
+  MAX_FIELD_KEY_LENGTH,
+  MAX_FIELDS,
+  RECOMMENDED_FIELDS,
+  MAX_INSTRUCTIONS_LENGTH,
+  MAX_TOKENS_RANGE,
+  SECTION_LINES_RANGE,
+  TEMPERATURE_RANGE,
+  type FieldType,
+  type LlmField,
+  type LlmSettings,
+} from "../../../shared/llm-settings"
 
+const props = withDefaults(defineProps<{ initialPart?: "scraping" | "llm" }>(), { initialPart: "scraping" })
 const emit = defineEmits<{ back: [] }>()
+
+// Two parts, switched by tabs: the scraper's settings and LLM Assisted's.
+type Part = "scraping" | "llm"
+const PARTS: { id: Part; label: string; icon: "globe" | "sparkles" }[] = [
+  { id: "scraping", label: "Scraping", icon: "globe" },
+  { id: "llm", label: "LLM Assisted", icon: "sparkles" },
+]
+const part = ref<Part>(props.initialPart)
+// Opened from the LLM Assisted panel's settings button: that button is gone, so focus goes to the part's tab.
+onMounted(() => {
+  if (props.initialPart === "llm") document.getElementById("part-llm")?.focus()
+})
+
+// Arrow keys move between the tabs, as in any tab list.
+async function onTabKey(event: KeyboardEvent) {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+  if (!step) return
+  event.preventDefault()
+  const i = PARTS.findIndex((p) => p.id === part.value)
+  part.value = PARTS[(i + step + PARTS.length) % PARTS.length]!.id
+  await nextTick()
+  document.getElementById(`part-${part.value}`)?.focus()
+}
 
 // The sandbox is set where Tap runs (TAP_NO_SANDBOX in .env), so it's read from the server.
 const SANDBOX_DOCS = "https://github.com/pancakes-apps/Tap#running-on-linux-and-docker"
@@ -76,7 +121,7 @@ async function confirmDelete(m: InstalledModel) {
 }
 
 const store = useSettingsStore()
-const { settings, isDefault } = storeToRefs(store)
+const { settings, llmSettings, isScrapingDefault, isLlmDefault } = storeToRefs(store)
 
 const waitOptions: { value: WaitUntil; label: string; hint: string }[] = [
   { value: "networkidle2", label: "When the page goes quiet", hint: "Recommended. Waits until at most two downloads are still running." },
@@ -92,19 +137,7 @@ const resourceOptions: { value: ResourceType; label: string }[] = [
   { value: "stylesheet", label: "Stylesheets" },
 ]
 
-// Timeout and user agent are typed in, so they are checked before they are saved.
-const timeout = ref(String(settings.value.timeoutSeconds))
-const timeoutError = ref("")
-watch(timeout, (value) => {
-  const n = Number(value)
-  if (!Number.isInteger(n) || n < TIMEOUT_RANGE.min || n > TIMEOUT_RANGE.max) {
-    timeoutError.value = `Enter a whole number from ${TIMEOUT_RANGE.min} to ${TIMEOUT_RANGE.max}.`
-    return
-  }
-  timeoutError.value = ""
-  settings.value.timeoutSeconds = n
-})
-
+// The user agent is typed in, so it's checked before it's saved (numbers are checked by NumberField).
 const userAgent = ref(settings.value.userAgent)
 const userAgentError = ref("")
 watch(userAgent, (value) => {
@@ -142,12 +175,118 @@ function removeTag(tag: string) {
   settings.value.removeTags = settings.value.removeTags.filter((t) => t !== tag)
 }
 
-function reset() {
-  store.reset()
-  timeout.value = String(DEFAULT_SETTINGS.timeoutSeconds)
+function resetScraping() {
+  store.resetScraping()
   userAgent.value = DEFAULT_SETTINGS.userAgent
   newTags.value = ""
   tagError.value = ""
+}
+
+// ----- LLM Assisted -----
+
+const deviceOptions: { value: LlmSettings["device"]; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Uses the graphics card when there is one. Fastest." },
+  { value: "cpu", label: "CPU only", hint: "Slower, but leaves the graphics card free for other apps." },
+]
+
+type Output = keyof LlmSettings["outputs"]
+const outputOptions: { value: Output; label: string; hint: string }[] = [
+  { value: "summary", label: "Summary and key points", hint: "What each part of the page is about. The Analysis tab." },
+  { value: "facts", label: "Facts", hint: "Names, numbers, dates and prices the model finds. The Facts tab." },
+  { value: "fields", label: "Your fields", hint: "The fields you set up below, filled in as JSON. The Your fields tab." },
+]
+
+/** Whether these outputs give the model something to do ("Your fields" counts only with fields). */
+const givesSomething = (o: LlmSettings["outputs"], fields: LlmField[]) => o.summary || o.facts || (o.fields && fields.length > 0)
+
+/** An output that can't be turned off: it's the last one giving the model something to do. */
+function lastOutput(name: Output): boolean {
+  const o = llmSettings.value.outputs
+  return o[name] && !givesSomething({ ...o, [name]: false }, llmSettings.value.fields)
+}
+
+// Your fields: added and edited through the form under the list, so what's saved is always valid.
+const fieldKey = ref("")
+const fieldDescription = ref("")
+const fieldType = ref<FieldType>("text")
+/** The key of the field being edited in the form; null when adding one. */
+const editing = ref<string | null>(null)
+const fieldKeyError = ref("")
+const fieldDescriptionError = ref("")
+/** Read out after adding, saving or removing a field. */
+const fieldStatus = ref("")
+
+function clearFieldForm() {
+  fieldKey.value = ""
+  fieldDescription.value = ""
+  fieldType.value = "text"
+  editing.value = null
+  fieldKeyError.value = ""
+  fieldDescriptionError.value = ""
+}
+
+async function saveField() {
+  const key = fieldKey.value.trim()
+  const description = fieldDescription.value.trim().replace(/\s+/g, " ")
+  const others = llmSettings.value.fields.map((f) => f.key).filter((k) => k !== editing.value)
+  fieldKeyError.value = fieldKeyProblem(key, others)
+  fieldDescriptionError.value = fieldDescriptionProblem(description)
+  if (fieldKeyError.value || fieldDescriptionError.value) {
+    await nextTick()
+    document.getElementById(fieldKeyError.value ? "field-key" : "field-description")?.focus()
+    return
+  }
+
+  const field: LlmField = { key, description, type: fieldType.value }
+  const fields = llmSettings.value.fields
+  const at = fields.findIndex((f) => f.key === editing.value)
+  if (at >= 0) {
+    fields.splice(at, 1, field)
+    fieldStatus.value = `Saved ${key}.`
+    clearFieldForm()
+    await nextTick()
+    document.getElementById(`edit-field-${key}`)?.focus()
+    return
+  }
+  if (fields.length >= MAX_FIELDS) return
+  fields.push(field)
+  fieldStatus.value = `Added ${key}.`
+  clearFieldForm()
+  await nextTick()
+  document.getElementById("field-key")?.focus()
+}
+
+async function editField(field: LlmField) {
+  editing.value = field.key
+  fieldKey.value = field.key
+  fieldDescription.value = field.description
+  fieldType.value = field.type
+  fieldKeyError.value = ""
+  fieldDescriptionError.value = ""
+  await nextTick()
+  document.getElementById("field-key")?.focus()
+}
+
+async function removeField(field: LlmField) {
+  const fields = llmSettings.value.fields
+  const index = fields.findIndex((f) => f.key === field.key)
+  fields.splice(index, 1)
+  if (editing.value === field.key) clearFieldForm()
+  fieldStatus.value = `Removed ${field.key}.`
+  // The model needs something to give back: with no fields left, Summary comes back on.
+  if (!givesSomething(llmSettings.value.outputs, fields)) {
+    llmSettings.value.outputs.summary = true
+    fieldStatus.value = `Removed ${field.key}. Summary and key points is back on, so the model has something to give back.`
+  }
+  await nextTick()
+  const next = fields[index] ?? fields[index - 1]
+  document.getElementById(next ? `remove-field-${next.key}` : "fields-title")?.focus()
+}
+
+function resetLlm() {
+  store.resetLlm()
+  clearFieldForm()
+  fieldStatus.value = ""
 }
 </script>
 
@@ -158,21 +297,45 @@ function reset() {
       Back to scraping
     </button>
 
-    <div class="mt-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h2 class="page-title">Scraper settings</h2>
-        <p class="hint mt-1 flex items-start gap-1.5">
-          <Icon name="check" class="mt-0.5 size-4" />
-          Changes are saved in this browser as you make them.
-        </p>
+    <div class="mt-6">
+      <h2 class="page-title">Settings</h2>
+      <p class="hint mt-1 flex items-start gap-1.5">
+        <Icon name="check" class="mt-0.5 size-4" />
+        Changes are saved in this browser as you make them.
+      </p>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div class="segmented" :data-active="part === 'llm' ? 'second' : 'first'" role="tablist" aria-label="Settings">
+        <span class="segmented-thumb" />
+        <button
+          v-for="p in PARTS"
+          :id="`part-${p.id}`"
+          :key="p.id"
+          type="button"
+          role="tab"
+          class="segmented-option"
+          :aria-controls="`panel-${p.id}`"
+          :aria-selected="part === p.id"
+          :tabindex="part === p.id ? 0 : -1"
+          @click="part = p.id"
+          @keydown="onTabKey"
+        >
+          <Icon :name="p.icon" class="size-4" />
+          {{ p.label }}
+        </button>
       </div>
-      <button type="button" class="btn-secondary btn-sm" :disabled="isDefault" @click="reset">
+      <button v-if="part === 'scraping'" type="button" class="btn-secondary btn-sm" :disabled="isScrapingDefault" @click="resetScraping">
         <Icon name="refresh" />
-        Reset to defaults
+        Reset scraping to defaults
+      </button>
+      <button v-else type="button" class="btn-secondary btn-sm" :disabled="isLlmDefault" @click="resetLlm">
+        <Icon name="refresh" />
+        Reset LLM Assisted to defaults
       </button>
     </div>
 
-    <div class="mt-6 grid gap-6">
+    <div v-show="part === 'scraping'" id="panel-scraping" class="mt-6 grid gap-6" role="tabpanel" aria-labelledby="part-scraping">
       <!-- loading -->
       <section class="card" aria-labelledby="loading-title">
         <h3 id="loading-title" class="card-title">Page loading</h3>
@@ -187,22 +350,14 @@ function reset() {
         </div>
 
         <div class="mt-5 grid gap-5 sm:grid-cols-2">
-          <div>
-            <label for="timeout" class="field-label">Give up after (seconds)</label>
-            <input
-              id="timeout"
-              v-model="timeout"
-              type="number"
-              inputmode="numeric"
-              :min="TIMEOUT_RANGE.min"
-              :max="TIMEOUT_RANGE.max"
-              class="input mt-2"
-              :aria-invalid="timeoutError ? 'true' : undefined"
-              aria-describedby="timeout-hint"
-            >
-            <p v-if="timeoutError" id="timeout-hint" class="field-error mt-1">{{ timeoutError }}</p>
-            <p v-else id="timeout-hint" class="hint mt-1">From {{ TIMEOUT_RANGE.min }} to {{ TIMEOUT_RANGE.max }}. Slow pages need more.</p>
-          </div>
+          <NumberField
+            id="timeout"
+            v-model="settings.timeoutSeconds"
+            label="Give up after (seconds)"
+            :hint="`From ${TIMEOUT_RANGE.min} to ${TIMEOUT_RANGE.max}. Slow pages need more.`"
+            :min="TIMEOUT_RANGE.min"
+            :max="TIMEOUT_RANGE.max"
+          />
 
           <div>
             <span class="field-label">Scripts</span>
@@ -365,6 +520,236 @@ function reset() {
             Running on Linux and Docker
           </a>
         </div>
+      </section>
+
+    </div>
+
+    <div v-show="part === 'llm'" id="panel-llm" class="mt-6 grid gap-6" role="tabpanel" aria-labelledby="part-llm">
+      <!-- how the model runs -->
+      <section class="card" aria-labelledby="run-title">
+        <h3 id="run-title" class="card-title">How the model runs</h3>
+        <p class="hint">Sent with every LLM Assisted run. The defaults suit most pages and models.</p>
+
+        <div class="mt-5 grid gap-5 sm:grid-cols-3">
+          <NumberField
+            id="temperature"
+            v-model="llmSettings.temperature"
+            label="Temperature"
+            hint="0 keeps answers steady. Higher lets the model vary them."
+            :min="TEMPERATURE_RANGE.min"
+            :max="TEMPERATURE_RANGE.max"
+            :integer="false"
+            :step="0.1"
+          />
+          <NumberField
+            id="max-tokens"
+            v-model="llmSettings.maxTokens"
+            label="Longest answer (tokens)"
+            hint="Per section. Leave empty for the model's own limit."
+            :min="MAX_TOKENS_RANGE.min"
+            :max="MAX_TOKENS_RANGE.max"
+            optional
+            placeholder="The model's own"
+          />
+          <NumberField
+            id="context-size"
+            v-model="llmSettings.contextSize"
+            label="Context size (tokens)"
+            hint="How much the model holds at once. Leave empty to fit this computer."
+            :min="CONTEXT_SIZE_RANGE.min"
+            :max="CONTEXT_SIZE_RANGE.max"
+            optional
+            placeholder="Auto"
+          />
+        </div>
+
+        <div class="mt-5">
+          <span id="device-label" class="field-label">Where it runs</span>
+          <div class="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="device-label">
+            <label v-for="o in deviceOptions" :key="o.value" class="option-card">
+              <input v-model="llmSettings.device" type="radio" name="device" :value="o.value">
+              <span class="font-medium">{{ o.label }}</span>
+              <span class="hint w-full pl-5">{{ o.hint }}</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="mt-5 grid gap-5 sm:grid-cols-3">
+          <NumberField
+            id="section-lines"
+            v-model="llmSettings.sectionLines"
+            label="Section length (lines)"
+            :hint="`The model reads the page this many lines at a time. From ${SECTION_LINES_RANGE.min} to ${SECTION_LINES_RANGE.max.toLocaleString('en')}.`"
+            :min="SECTION_LINES_RANGE.min"
+            :max="SECTION_LINES_RANGE.max"
+          />
+          <NumberField
+            id="max-key-points"
+            v-model="llmSettings.maxKeyPoints"
+            label="Most key points"
+            hint="Per section."
+            :min="KEY_POINTS_RANGE.min"
+            :max="KEY_POINTS_RANGE.max"
+          />
+          <NumberField
+            id="max-facts"
+            v-model="llmSettings.maxFacts"
+            label="Most facts"
+            hint="Per section."
+            :min="FACTS_RANGE.min"
+            :max="FACTS_RANGE.max"
+          />
+        </div>
+
+        <label class="option-card mt-5">
+          <input v-model="llmSettings.carrySummary" type="checkbox">
+          <span class="font-medium">Tell each section what the one before was about</span>
+          <span class="hint w-full pl-5">Helps the model skip what it already said. Turn it off if it keeps repeating the first section.</span>
+        </label>
+
+        <div class="mt-5">
+          <label for="instructions" class="field-label">Your instructions</label>
+          <textarea
+            id="instructions"
+            v-model="llmSettings.instructions"
+            rows="4"
+            :maxlength="MAX_INSTRUCTIONS_LENGTH"
+            class="input mt-2"
+            placeholder="Like: answer in German, or leave out cookie banners"
+            aria-describedby="instructions-hint"
+          />
+          <p id="instructions-hint" class="hint mt-1">
+            Added after Tap's own prompt; they can't change the shape of the answer.
+            {{ llmSettings.instructions.length.toLocaleString("en") }} of {{ MAX_INSTRUCTIONS_LENGTH.toLocaleString("en") }} characters.
+          </p>
+        </div>
+      </section>
+
+      <!-- what it gives back -->
+      <section class="card" aria-labelledby="outputs-title">
+        <h3 id="outputs-title" class="card-title">What it gives back</h3>
+        <p class="hint">Anything you turn off is left out of what the model is asked for, and of the result. At least one stays on.</p>
+        <div class="mt-4 grid gap-2">
+          <label v-for="o in outputOptions" :key="o.value" class="option-card">
+            <input v-model="llmSettings.outputs[o.value]" type="checkbox" :disabled="lastOutput(o.value)">
+            <span class="font-medium">{{ o.label }}</span>
+            <span class="hint w-full pl-5">{{ o.hint }}</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- your fields -->
+      <section class="card" aria-labelledby="fields-title">
+        <h3 id="fields-title" class="card-title" tabindex="-1">Your fields</h3>
+        <p class="hint">
+          Things to pull out of every page as JSON, like a price or a date. The model fills each one in, or leaves it empty when the page doesn't say.
+          Any model can do this, but a small one leaves more fields empty or fills them in less well.
+        </p>
+
+        <p v-if="llmSettings.fields.length > RECOMMENDED_FIELDS" class="notice mt-4">
+          You have more than the {{ RECOMMENDED_FIELDS }} fields we recommend. The model is asked for every field in every section,
+          so runs get slower, long answers can be cut off, and small models leave more fields empty or fill them in wrong.
+          A bigger model copes better.
+        </p>
+
+        <p v-if="!llmSettings.outputs.fields && llmSettings.fields.length" class="notice mt-4">
+          Your fields is off in What it gives back, so the model won't fill these in.
+        </p>
+
+        <ul v-if="llmSettings.fields.length" class="row-list mt-4" aria-label="Your fields">
+          <li v-for="f in llmSettings.fields" :key="f.key" class="py-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div class="min-w-0 flex-1">
+                <p class="flex flex-wrap items-center gap-2">
+                  <code class="font-semibold break-all">{{ f.key }}</code>
+                  <span class="pill pill-muted">{{ FIELD_TYPE_LABELS[f.type] }}</span>
+                </p>
+                <p class="hint mt-1 break-words">{{ f.description }}</p>
+              </div>
+              <div class="flex shrink-0 gap-2">
+                <button :id="`edit-field-${f.key}`" type="button" class="btn-secondary btn-sm" :aria-label="`Edit ${f.key}`" @click="editField(f)">
+                  Edit
+                </button>
+                <button :id="`remove-field-${f.key}`" type="button" class="btn-secondary btn-sm" :aria-label="`Remove ${f.key}`" @click="removeField(f)">
+                  <Icon name="trash" />
+                  Remove
+                </button>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="mt-4 flex items-center gap-3 text-paragraph/70">
+          <Icon name="sparkles" class="size-5 shrink-0" />
+          No fields yet. Add one below.
+        </p>
+
+        <form
+          v-if="editing || llmSettings.fields.length < MAX_FIELDS"
+          class="mt-5 grid gap-4 border-t-2 border-corners pt-5"
+          :aria-label="editing ? `Edit ${editing}` : 'Add a field'"
+          @submit.prevent="saveField"
+        >
+          <div>
+            <label for="field-key" class="field-label">Key</label>
+            <input
+              id="field-key"
+              v-model="fieldKey"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              :maxlength="MAX_FIELD_KEY_LENGTH"
+              class="input mt-2"
+              placeholder="price"
+              :aria-invalid="fieldKeyError ? 'true' : undefined"
+              aria-describedby="field-key-hint"
+              @input="fieldKeyError = ''"
+            >
+            <p v-if="fieldKeyError" id="field-key-hint" class="field-error mt-1">{{ fieldKeyError }}</p>
+            <p v-else id="field-key-hint" class="hint mt-1">Its name in the JSON. Letters, digits, _ and -.</p>
+          </div>
+
+          <div>
+            <label for="field-description" class="field-label">What to look for</label>
+            <input
+              id="field-description"
+              v-model="fieldDescription"
+              type="text"
+              autocomplete="off"
+              :maxlength="MAX_FIELD_DESCRIPTION_LENGTH"
+              class="input mt-2"
+              placeholder="The price of one stack, with its currency"
+              :aria-invalid="fieldDescriptionError ? 'true' : undefined"
+              aria-describedby="field-description-hint"
+              @input="fieldDescriptionError = ''"
+            >
+            <p v-if="fieldDescriptionError" id="field-description-hint" class="field-error mt-1">{{ fieldDescriptionError }}</p>
+            <p v-else id="field-description-hint" class="hint mt-1">Describe it in a few words. The model is told this, so don't write an example value.</p>
+          </div>
+
+          <div>
+            <span id="field-type-label" class="field-label">Type</span>
+            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-labelledby="field-type-label">
+              <label v-for="t in FIELD_TYPES" :key="t" class="option-card">
+                <input v-model="fieldType" type="radio" name="field-type" :value="t">
+                {{ FIELD_TYPE_LABELS[t] }}
+              </label>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" class="btn btn-sm">
+              <Icon :name="editing ? 'check' : 'plus'" />
+              {{ editing ? "Save field" : "Add field" }}
+            </button>
+            <button v-if="editing" type="button" class="btn-secondary btn-sm" @click="clearFieldForm">Cancel</button>
+            <span class="hint">
+              {{ llmSettings.fields.length }} {{ llmSettings.fields.length === 1 ? "field" : "fields" }}. We recommend {{ RECOMMENDED_FIELDS }} or fewer.
+            </span>
+          </div>
+        </form>
+        <p v-else class="hint mt-4">You have {{ MAX_FIELDS }} fields, the most Tap takes. Remove one to add another.</p>
+
+        <p class="sr-only" aria-live="polite">{{ fieldStatus }}</p>
       </section>
 
       <!-- models: files on this computer, read from the server -->

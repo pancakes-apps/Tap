@@ -1,4 +1,5 @@
 import type { ScrapeSettings } from "../../shared/scrape-settings"
+import type { LlmSettings } from "../../shared/llm-settings"
 import type { InstalledModel, ModelLookup } from "../../shared/model-lookup"
 import type { PageAnalysis } from "../../shared/analysis"
 import type { RunProgress } from "../../shared/run-progress"
@@ -40,11 +41,14 @@ export interface LlmRunChoice {
   file: string
   /** For a gated model, if one was typed in. Sent for this run only. */
   token?: string
+  /** How the model runs and what it gives back (Settings, LLM Assisted). */
+  llmSettings: LlmSettings
 }
 
 /**
  * Calls `POST /llm/scrape`: scrapes the page, then has the local model read it.
- * Resolves with the scrape result plus `analysis_markdown` and `facts`. Follow it
+ * Resolves with the scrape result plus `analysis_markdown`, `facts` and `fields`,
+ * each only when the LLM settings ask for it. Follow it
  * with getRunProgress(). Throws an Error whose message is safe to show the user,
  * or a DOMException named "AbortError" if `signal` cancels it.
  */

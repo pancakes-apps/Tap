@@ -303,7 +303,7 @@
     }
 
     .segmented-option {
-        @apply relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold text-paragraph/70 cursor-pointer transition-colors duration-200 aria-pressed:text-paragraph;
+        @apply relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold text-paragraph/70 cursor-pointer transition-colors duration-200 aria-pressed:text-paragraph aria-selected:text-paragraph;
     }
 
     /* A small fact about the result: number + label */
@@ -433,12 +433,17 @@
         @apply text-lg font-semibold;
     }
 
-    /* A removable value, like a tag name in the settings: a muted pill with an x button */
-    /* A list of rows split by 2px Flour lines (history links, downloaded models) */
+    /* A list of rows split by 2px Flour lines (history links, downloaded models, your fields) */
     .row-list {
         @apply divide-y-2 divide-corners;
     }
 
+    /* A label and its value in a list split by Flour lines (the result's Facts and Your fields) */
+    .fact-row {
+        @apply grid gap-x-6 gap-y-1 border-t-2 border-corners py-3 first:border-t-0 first:pt-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)];
+    }
+
+    /* A removable value, like a tag name in the settings: a muted pill with an x button */
     .token {
         @apply inline-flex items-center gap-1 rounded-full border-2 border-corners bg-background py-0.5 pr-1 pl-3 text-sm text-paragraph;
     }

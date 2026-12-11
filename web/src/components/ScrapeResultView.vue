@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from "vue"
 import type { ScrapeResult } from "../api"
 import Icon from "./Icon.vue"
 import AnalysisView from "./AnalysisView.vue"
+import { fieldsCsv, fieldsJson, fieldText } from "../fields"
 
 const props = defineProps<{ result: ScrapeResult; url: string }>()
 const emit = defineEmits<{ back: [] }>()
@@ -15,25 +16,31 @@ const host = computed(() => {
   }
 })
 
-// With LLM Assisted mode the result has the model's analysis and facts too, each in its own tab.
-// The analysis comes first: it's what the mode was turned on for.
-type View = "page" | "analysis" | "facts"
-const analysed = computed(() => typeof props.result.analysis_markdown === "string")
+// With LLM Assisted mode the result has what the model gave back too: the analysis,
+// facts and the user's own fields, each in its own tab and each only when it was asked for.
+// The model's tabs come first: they're what the mode was turned on for.
+type View = "page" | "analysis" | "facts" | "fields"
 const facts = computed(() => props.result.facts ?? [])
-const view = ref<View>(analysed.value ? "analysis" : "page")
-const VIEWS: { id: View; label: string }[] = [
-  { id: "analysis", label: "Analysis" },
-  { id: "facts", label: "Facts" },
-  { id: "page", label: "Page" },
-]
+const fields = computed(() => props.result.fields ?? {})
+const VIEWS = computed(() => {
+  const r = props.result
+  const views: { id: View; label: string }[] = []
+  if (typeof r.analysis_markdown === "string") views.push({ id: "analysis", label: "Analysis" })
+  if (Array.isArray(r.facts)) views.push({ id: "facts", label: "Facts" })
+  if (r.fields && typeof r.fields === "object") views.push({ id: "fields", label: "Your fields" })
+  return views.length ? [...views, { id: "page" as const, label: "Page" }] : []
+})
+const analysed = computed(() => VIEWS.value.length > 0)
+const view = ref<View>(VIEWS.value[0]?.id ?? "page")
 
 // Arrow keys move between the tabs, as in any tab list.
 async function onTabKey(event: KeyboardEvent) {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
   if (!step) return
   event.preventDefault()
-  const i = VIEWS.findIndex((v) => v.id === view.value)
-  view.value = VIEWS[(i + step + VIEWS.length) % VIEWS.length]!.id
+  const views = VIEWS.value
+  const i = views.findIndex((v) => v.id === view.value)
+  view.value = views[(i + step + views.length) % views.length]!.id
   await nextTick()
   document.getElementById(`tab-${view.value}`)?.focus()
 }
@@ -46,25 +53,31 @@ const page = computed(() =>
 )
 const lines = computed(() => page.value.split("\n"))
 
-/** What Copy and Download take: the page, the analysis Markdown or the facts as JSON. */
+// Your fields copy and download as JSON or CSV.
+type FieldsFormat = "json" | "csv"
+const fieldsFormat = ref<FieldsFormat>("json")
+
+/** What Copy and Download take: the page, the analysis Markdown, the facts as JSON or the fields as JSON or CSV. */
 const content = computed(() => {
   if (view.value === "analysis") return props.result.analysis_markdown ?? ""
   if (view.value === "facts") return JSON.stringify(facts.value, null, 2)
+  if (view.value === "fields") return fieldsFormat.value === "json" ? fieldsJson(fields.value) : fieldsCsv(fields.value)
   return page.value
 })
 const extension = computed(() => {
   if (view.value === "facts") return "json"
+  if (view.value === "fields") return fieldsFormat.value
   if (view.value === "analysis") return "md"
   return format.value === "markdown" ? "md" : "html"
 })
-const MIME = { md: "text/markdown", html: "text/html", json: "application/json" } as const
+const MIME = { md: "text/markdown", html: "text/html", json: "application/json", csv: "text/csv" } as const
 
 const markdown = computed(() => props.result.site_data_as_markdown)
 const stats = computed(() => [
   { value: (markdown.value.match(/\S+/g) ?? []).length, label: "words" },
   { value: (markdown.value.match(/^#{1,6}\s/gm) ?? []).length, label: "headings" },
   { value: (markdown.value.match(/\]\([^)]+\)/g) ?? []).length, label: "links" },
-  ...(analysed.value ? [{ value: facts.value.length, label: facts.value.length === 1 ? "fact" : "facts" }] : []),
+  ...(Array.isArray(props.result.facts) ? [{ value: facts.value.length, label: facts.value.length === 1 ? "fact" : "facts" }] : []),
 ])
 
 const fileName = computed(() => {
@@ -74,7 +87,7 @@ const fileName = computed(() => {
 
 type CopyState = "idle" | "copied" | "failed"
 const copyState = ref<CopyState>("idle")
-watch(view, () => (copyState.value = "idle"))
+watch([view, fieldsFormat], () => (copyState.value = "idle"))
 
 async function copy() {
   copyState.value = (await writeClipboard(content.value)) ? "copied" : "failed"
@@ -135,7 +148,7 @@ function download() {
     <div class="card mt-6 p-0">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-corners px-4 py-3">
         <div class="flex flex-wrap items-center gap-3">
-          <div v-if="analysed" class="flex gap-1" role="tablist" aria-label="Result">
+          <div v-if="analysed" class="flex flex-wrap gap-1" role="tablist" aria-label="Result">
             <button
               v-for="v in VIEWS"
               :id="`tab-${v.id}`"
@@ -161,6 +174,15 @@ function download() {
             <button type="button" class="segmented-option" :aria-pressed="format === 'html'" @click="format = 'html'">
               <Icon name="globe" class="size-4" />
               HTML
+            </button>
+          </div>
+          <div v-else-if="view === 'fields'" class="segmented" :data-active="fieldsFormat === 'csv' ? 'second' : 'first'" role="group" aria-label="Format">
+            <span class="segmented-thumb" />
+            <button type="button" class="segmented-option" :aria-pressed="fieldsFormat === 'json'" @click="fieldsFormat = 'json'">
+              JSON
+            </button>
+            <button type="button" class="segmented-option" :aria-pressed="fieldsFormat === 'csv'" @click="fieldsFormat = 'csv'">
+              CSV
             </button>
           </div>
         </div>
@@ -189,13 +211,16 @@ function download() {
           <span v-for="(line, i) in lines" :key="i" class="code-line">{{ line || " " }}</span>
         </div>
         <AnalysisView v-else-if="view === 'analysis'" :markdown="result.analysis_markdown ?? ''" class="max-w-3xl p-6" />
+        <dl v-else-if="view === 'fields'" class="p-6">
+          <div v-for="(value, key) in fields" :key="key" class="fact-row">
+            <dt><code class="font-semibold break-all">{{ key }}</code></dt>
+            <dd v-if="fieldText(value) !== null" class="break-words">{{ fieldText(value) }}</dd>
+            <dd v-else class="text-paragraph/70">Not found on this page</dd>
+          </div>
+        </dl>
         <template v-else>
           <dl v-if="facts.length" class="p-6">
-            <div
-              v-for="(fact, i) in facts"
-              :key="i"
-              class="grid gap-x-6 gap-y-1 border-t-2 border-corners py-3 first:border-t-0 first:pt-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
-            >
+            <div v-for="(fact, i) in facts" :key="i" class="fact-row">
               <dt class="font-semibold break-words">{{ fact.label }}</dt>
               <dd class="break-words">{{ fact.value }}</dd>
             </div>

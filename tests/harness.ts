@@ -7,7 +7,7 @@ import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { DeviceMemory } from "../services/device"
-import type { ModelRunner } from "../services/model-runner"
+import type { AnswerOptions, LoadOptions, ModelRunner } from "../services/model-runner"
 import { downloadModel, type DownloadModelOptions } from "../services/model-download"
 import { createModelDeps, startServer, type Scraper } from "../server"
 
@@ -169,8 +169,14 @@ export interface FakeRunnerLog {
   loads: string[]
   /** How many loaded models were released. */
   disposals: number
+  /** The options each load() got, in order. */
+  loadOptions: LoadOptions[]
   /** Every prompt, in order. */
   prompts: string[]
+  /** The schema each prompt's answer was forced into, in order. */
+  schemas: unknown[]
+  /** The options each answer() got (without the signal), in order. */
+  answerOptions: Omit<AnswerOptions, "signal">[]
   /** Make load() throw this, or null to load normally. */
   failLoad: Error | null
   /** Wait this long in load(), so a test can cancel while the model loads. */
@@ -256,16 +262,21 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
 
   const device = options.device ?? devices.gpu(8 * GB)
   const answer = options.answer ?? ((_, i) => sectionAnswer(`Summary ${i + 1}.`, [`Point ${i + 1}`], [[`Fact ${i + 1}`, `${i + 1}`]]))
-  const log: FakeRunnerLog = { loads: [], disposals: 0, prompts: [], failLoad: null, loadDelayMs: 0, answerDelayMs: 0 }
+  const log: FakeRunnerLog = {
+    loads: [], loadOptions: [], disposals: 0, prompts: [], schemas: [], answerOptions: [], failLoad: null, loadDelayMs: 0, answerDelayMs: 0,
+  }
   const runner: ModelRunner = {
     deviceMemory: async () => device,
-    async load(modelPath) {
+    async load(modelPath, loadOptions = {}) {
       if (log.loadDelayMs) await Bun.sleep(log.loadDelayMs)
       if (log.failLoad) throw log.failLoad
       log.loads.push(modelPath)
+      log.loadOptions.push(loadOptions)
       return {
-        async answer(prompt, _schema, signal) {
+        async answer(prompt, schema, { signal, ...answerOptions } = {}) {
           log.prompts.push(prompt)
+          log.schemas.push(schema)
+          log.answerOptions.push(answerOptions)
           if (log.answerDelayMs) await sleep(log.answerDelayMs, signal)
           const result = answer(prompt, log.prompts.length - 1)
           if (result instanceof Error) throw result
