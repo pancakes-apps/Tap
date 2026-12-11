@@ -101,12 +101,14 @@ export async function analysePage(markdown: string, model: LoadedModel, options:
       continue
     }
 
-    if (answer.summary) previousSummary = answer.summary
+    // A summary that repeats the one before says nothing new: small models copy it from the prompt.
+    const summary = answer.summary && normalise(answer.summary) !== normalise(previousSummary) ? answer.summary : ""
+    if (summary) previousSummary = summary
     const points = answer.keyPoints.filter((p) => firstTime(seenPoints, normalise(p)))
     facts.push(...answer.facts.filter((f) => firstTime(seenFacts, `${normalise(f.label)}|${normalise(f.value)}`)))
 
     const body = [
-      answer.summary,
+      summary,
       points.length ? `**Key points**\n\n${points.map((p) => `- ${p}`).join("\n")}` : "_No new key points in this section._",
     ].filter(Boolean)
     parts.push([heading, ...body].join("\n\n"))
@@ -115,19 +117,34 @@ export async function analysePage(markdown: string, model: LoadedModel, options:
   return { markdown: parts.join("\n\n---\n\n"), facts, sections: sections.length }
 }
 
+/**
+ * The prompt for one section. It describes the answer in words and never shows an
+ * example answer: small models copy an example's placeholder text instead of reading
+ * the page. The grammar (SECTION_SCHEMA) already forces the JSON shape.
+ */
 function sectionPrompt(text: string, number: number, total: number, previousSummary: string): string {
   return [
-    previousSummary && `Summary of the page so far:\n${previousSummary}`,
-    `Section ${number} of ${total} of a scraped web page:`,
-    text,
-    `Answer with JSON only, in this shape:
-{
-  "summary": "one or two plain sentences on what this section is about",
-  "key_points": ["a short point about this section"],
-  "facts": [{ "label": "a short name for a piece of data", "value": "the value as the text gives it" }]
-}
-Give 1 to ${MAX_KEY_POINTS} key points and 1 to ${MAX_FACTS} facts. Use only what this section says.`,
+    `You are reading part ${number} of ${total} of a web page. Report what this part says.`,
+    `Here is part ${number}, between the lines:\n-----\n${forTheModel(text)}\n-----`,
+    previousSummary && `Earlier parts were about: ${previousSummary}\nDon't repeat that: describe only what is new in part ${number}.`,
+    `Answer in JSON with three fields:
+- summary: one or two sentences, in your own words, on what this part of the page is about.
+- key_points: 1 to ${MAX_KEY_POINTS} short points about the content of this part.
+- facts: 1 to ${MAX_FACTS} pieces of data found in this part, like names, titles, numbers, dates or prices. Each has a label saying what it is and a value copied word for word from the text.
+Use only what this part of the page says. Don't add anything you know from elsewhere.`,
   ].filter(Boolean).join("\n\n")
+}
+
+/**
+ * The section as the model reads it: links and images become their text, so URLs
+ * don't fill the model's context, and links with no text are dropped.
+ */
+export function forTheModel(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 }
 
 /** The answer with its strings trimmed and empty ones dropped, or null if there's nothing usable in it. */

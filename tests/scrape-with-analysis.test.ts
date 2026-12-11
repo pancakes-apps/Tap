@@ -247,6 +247,31 @@ describe("POST /llm/scrape: the analysis", () => {
     ].join("\n\n---\n\n"))
   })
 
+  test("a summary that repeats the section before is dropped", async () => {
+    const answers = [
+      sectionAnswer("The breakfast menu.", ["Pancakes"], [["Pancakes", "€8"]]),
+      sectionAnswer("  the breakfast  MENU. ", ["Soup"], [["Soup", "€6"]]),
+    ]
+    tap = await startTap({ models: { [REPO]: QWEN }, scrape: fakeScraper(pageOf(400)).scrape, answer: (_, i) => answers[i]! })
+
+    const { body } = await analyse(tap)
+
+    expect(body.analysis_markdown.split("\n\n---\n\n")[1]).toBe("## Section 2 of 2\n\n**Key points**\n\n- Soup")
+  })
+
+  test("the model reads links as their text, and the prompt shows no example answer to copy", async () => {
+    const page = "Read [the menu](https://example.com/menu) and ![a stack](/img/stack.png).\n\n[\n\n](vote?id=1)\n\nEnd."
+    tap = await startTap({ models: { [REPO]: QWEN }, scrape: fakeScraper(page).scrape })
+
+    await analyse(tap)
+
+    const [prompt] = tap.runner.prompts
+    expect(prompt).toContain("Read the menu and a stack.")
+    expect(prompt).not.toContain("https://example.com/menu")
+    expect(prompt).not.toContain("vote?id=1")
+    expect(prompt).not.toContain('"summary":')
+  })
+
   test("a section with an unusable answer becomes a plain note, and the run still finishes", async () => {
     const answers: ReturnType<FakeAnswer>[] = [
       sectionAnswer("First part.", ["A"], [["One", "1"]]),
