@@ -123,7 +123,7 @@ function when(iso: string) {
           <span class="pill pill-muted ml-auto">{{ links.length }}/{{ HISTORY_LIMIT }}</span>
         </summary>
 
-        <ul v-if="links.length" class="divide-y-2 divide-corners">
+        <ul v-if="links.length" class="row-list">
           <li v-for="link in links" :key="link.url" class="flex items-center gap-2 py-2.5 pr-3 pl-5">
             <div class="min-w-0 flex-1">
               <a

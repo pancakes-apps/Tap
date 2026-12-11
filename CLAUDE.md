@@ -71,6 +71,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts). Grows a little, swings a bit further and lifts on hover. |
 | `.band-drip` | Syrup drip SVG hanging off the bottom of a `.band`. It pours once when the screen appears. |
 | `.card-title` | Title of a `.card` section (18 / semibold), usually with a `.hint` under it |
+| `.row-list` | A list of rows split by 2px Flour lines (the history links, the Models card in Settings). The rows set their own padding |
 | `.token` > `.token-remove` | Removable value with an x button, like a tag name in the settings |
 | `.drawer` | Side panel: a modal `<dialog>`. A sheet from the bottom on phones; on larger screens it floats in from the right, inset from the window edges, over a blurred backdrop (uses `shadow-float`) |
 | `.drawer-group` (`<details>`) > `summary` | Collapsible group of rows inside a `.drawer`: chevron (first icon), name, and a `.pill` count |
@@ -88,7 +89,7 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `ScrapeForm.vue` | Syrup band hero, URL form, example links, the LLM Assisted button by Scrape, its panel and the active model's name under the field (`v-model` the URL, `error` prop, `submit` event) |
 | `ModelPicker.vue` | LLM Assisted panel (a `.float-card` under the link field, opened by the square sparkles button by Scrape, closed by Hide, Esc or a click outside it): an info tip by the title (this computer, what downloading means), your models (from `GET /llm/models`; a double-click uses one), model lookup with those models suggested as you type, sizes, token field for gated models. "Use this model" turns the mode on with that choice, "Turn off" at the top of the panel turns it off (`hide`, `use`, `off` events); the token is kept in memory only. |
 | `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event). With the `llm` prop (an LLM Assisted run) it follows `GET /llm/progress` instead: the run's stages, a `.progress` bar, download bytes and "Section N of M" |
-| `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event) |
+| `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event). Its Models card lists the downloaded models from `GET /llm/models` (sizes on disk and the total) and deletes one through `DELETE /llm/models`, after a confirm step in the model's row |
 | `HistoryDrawer.vue` | Side panel (modal `<dialog>`) with the recently scraped links from the history store (`v-model:open`, `scrape` event with the URL) |
 | `OnboardingTour.vue` | First-run tour (after Sunny Side Up's): opens once per browser, reopened from the footer's "Take the tour". Its screenshots live in `public/onboarding/`; after a UI change run `bun run dev`, then `bun run shots` to retake them. |
 | `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download. A result with an analysis gets Analysis, Facts and Page tabs (`.tab`); copy and download take the open tab (`.md`, `.json`, `.md`/`.html`) |

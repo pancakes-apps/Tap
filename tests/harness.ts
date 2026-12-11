@@ -225,6 +225,8 @@ export interface Tap {
    * POST /llm/scrape is the real caller.
    */
   download(model: string, file: string, options?: DownloadModelOptions): ReturnType<typeof downloadModel>
+  /** DELETE /llm/models with a JSON body (normally { model, file }). */
+  deleteModel(body: unknown): Promise<{ status: number; body: any }>
   /** POST a JSON body to a path on Tap and return the status and parsed JSON body. */
   post(path: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: any }>
   /** GET /llm/progress. */
@@ -285,9 +287,9 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     return { status: res.status, body: await res.json() }
   }
 
-  async function post(pathname: string, body: unknown, signal?: AbortSignal) {
+  async function send(method: string, pathname: string, body: unknown, signal?: AbortSignal) {
     const res = await fetch(new URL(pathname, server.url), {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal,
@@ -295,6 +297,7 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     return { status: res.status, body: await res.json() }
   }
 
+  const post = (pathname: string, body: unknown, signal?: AbortSignal) => send("POST", pathname, body, signal)
   const progress = async () => (await get("/llm/progress")).body
 
   return {
@@ -315,6 +318,7 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     },
     lookup: (name) => get(`/llm/model-info?name=${encodeURIComponent(name)}`),
     models: () => get("/llm/models"),
+    deleteModel: (body) => send("DELETE", "/llm/models", body),
     download: (model, file, downloadOptions) => downloadModel(model, file, modelDeps, downloadOptions),
     huggingFace,
     runner: log,

@@ -24,6 +24,12 @@ const STAGE_PERCENT: Record<RunStage, number> = {
 const DOWNLOAD_SPAN: [number, number] = [20, 55]
 const ANALYSIS_SPAN: [number, number] = [65, 95]
 
+/** A model file, as the model store knows it: the repo and the file name in it. */
+export interface ModelFile {
+  model: string
+  file: string
+}
+
 export interface Run {
   id: string
   /** Aborted when the run is cancelled; pass it to everything the run waits on. */
@@ -45,7 +51,13 @@ export interface Run {
  */
 export function createRunManager() {
   let progress: RunProgress = { stage: "idle", detail: "", percent: 0 }
-  let active: { id: string; controller: AbortController; ended: Promise<void>; end: () => void } | null = null
+  let active: {
+    id: string
+    controller: AbortController
+    ended: Promise<void>
+    end: () => void
+    uses: ModelFile
+  } | null = null
 
   function set(id: string, next: Omit<RunProgress, "runId">) {
     if (active?.id !== id) return
@@ -68,13 +80,19 @@ export function createRunManager() {
       return active !== null
     },
 
-    start(): Run | null {
+    /** Whether the active run uses this model file (from its start, since it may download it). */
+    isUsing(model: string, file: string): boolean {
+      return active !== null && active.uses.model === model && active.uses.file === file
+    },
+
+    /** Starts a run that uses this model file. */
+    start(uses: ModelFile): Run | null {
       if (active) return null
       const id = randomUUID()
       const controller = new AbortController()
       let end!: () => void
       const ended = new Promise<void>((resolve) => (end = resolve))
-      active = { id, controller, ended, end }
+      active = { id, controller, ended, end, uses }
       progress = { runId: id, stage: "scraping", detail: "Reading the page", percent: STAGE_PERCENT.scraping }
 
       return {

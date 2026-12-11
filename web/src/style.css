@@ -434,6 +434,11 @@
     }
 
     /* A removable value, like a tag name in the settings: a muted pill with an x button */
+    /* A list of rows split by 2px Flour lines (history links, downloaded models) */
+    .row-list {
+        @apply divide-y-2 divide-corners;
+    }
+
     .token {
         @apply inline-flex items-center gap-1 rounded-full border-2 border-corners bg-background py-0.5 pr-1 pl-3 text-sm text-paragraph;
     }

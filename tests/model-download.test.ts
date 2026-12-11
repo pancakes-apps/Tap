@@ -99,7 +99,7 @@ describe("downloading a model", () => {
   test("with nothing downloaded the list is empty", async () => {
     tap = await startTap()
 
-    expect(await tap.models()).toEqual({ status: 200, body: { models: [] } })
+    expect(await tap.models()).toEqual({ status: 200, body: { models: [], totalBytes: 0 } })
   })
 
   test("a model whose file was removed from the folder isn't listed", async () => {

@@ -129,14 +129,51 @@ export async function lookupModel(name: string, signal?: AbortSignal): Promise<M
   return data
 }
 
-/** Calls `GET /llm/models`: the models downloaded before, newest first. Empty when the server can't say. */
-export async function listModels(signal?: AbortSignal): Promise<InstalledModel[]> {
+export interface ModelList {
+  /** Newest first. */
+  models: InstalledModel[]
+  /** Bytes the models take on disk together. */
+  totalBytes: number
+}
+
+function isModelList(data: any): data is ModelList {
+  return Array.isArray(data?.models) && typeof data.totalBytes === "number"
+}
+
+/** Calls `GET /llm/models`: the models on this computer and their total size. Null when the server can't say. */
+export async function getModels(signal?: AbortSignal): Promise<ModelList | null> {
   try {
     const res = await fetch("/llm/models", { signal })
-    if (!res.ok) return []
+    if (!res.ok) return null
     const data = await res.json()
-    return Array.isArray(data?.models) ? data.models : []
+    return isModelList(data) ? data : null
   } catch {
-    return []
+    return null
   }
+}
+
+/** The models downloaded before, newest first. Empty when the server can't say. */
+export async function listModels(signal?: AbortSignal): Promise<InstalledModel[]> {
+  return (await getModels(signal))?.models ?? []
+}
+
+/**
+ * Calls `DELETE /llm/models`: deletes one downloaded model file. Resolves with the
+ * list as it is afterwards. Throws an Error whose message is safe to show the user.
+ */
+export async function deleteModel(model: string, file: string): Promise<ModelList> {
+  let res: Response
+  try {
+    res = await fetch("/llm/models", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, file }),
+    })
+  } catch {
+    throw new Error(SERVER_DOWN)
+  }
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !isModelList(data)) throw new Error(data.error || "Couldn't delete that model. Try again.")
+  return data
 }
