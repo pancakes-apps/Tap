@@ -1,3 +1,4 @@
+import type { GbnfJsonSchema } from "node-llama-cpp"
 import type { DeviceMemory } from "./device"
 
 /**
@@ -6,4 +7,16 @@ import type { DeviceMemory } from "./device"
  */
 export interface ModelRunner {
   deviceMemory(): Promise<DeviceMemory>
+  /** Loads a GGUF file into memory. The caller must dispose it, whatever happens. */
+  load(modelPath: string): Promise<LoadedModel>
+}
+
+export interface LoadedModel {
+  /**
+   * Answers one prompt in a fresh context: nothing from earlier prompts is carried
+   * over. The answer is forced into `schema` by a grammar; returns the raw text.
+   */
+  answer(prompt: string, schema: GbnfJsonSchema): Promise<string>
+  /** Releases the model from memory. */
+  dispose(): Promise<void>
 }

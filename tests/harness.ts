@@ -9,7 +9,7 @@ import path from "node:path"
 import type { DeviceMemory } from "../services/device"
 import type { ModelRunner } from "../services/model-runner"
 import { downloadModel, type DownloadModelOptions } from "../services/model-download"
-import { createModelDeps, startServer } from "../server"
+import { createModelDeps, startServer, type Scraper } from "../server"
 
 export const GB = 1e9
 
@@ -152,6 +152,29 @@ export async function startFakeHuggingFace(models: Record<string, FakeModel>): P
   return fake
 }
 
+/**
+ * The fake model runner's answer to one prompt: the raw text it returns, or an
+ * Error it throws. `index` counts prompts from 0 across the whole Tap.
+ */
+export type FakeAnswer = (prompt: string, index: number) => string | Error
+
+/** A well-formed answer for one section. */
+export function sectionAnswer(summary: string, keyPoints: string[], facts: [string, string][]): string {
+  return JSON.stringify({ summary, key_points: keyPoints, facts: facts.map(([label, value]) => ({ label, value })) })
+}
+
+/** What the fake model runner was asked to do. */
+export interface FakeRunnerLog {
+  /** Model files loaded, in order. */
+  loads: string[]
+  /** How many loaded models were released. */
+  disposals: number
+  /** Every prompt, in order. */
+  prompts: string[]
+  /** Make load() throw this, or null to load normally. */
+  failLoad: Error | null
+}
+
 /** A URL nothing listens on: Hugging Face is down or the machine is offline. */
 export async function unreachableUrl(): Promise<string> {
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
@@ -169,6 +192,10 @@ export interface TapOptions {
   downloaded?: [string, string][]
   /** Point Tap at this Hugging Face URL instead of a fake one. */
   huggingFaceUrl?: string
+  /** How the fake model answers. Defaults to one well-formed answer per prompt. */
+  answer?: FakeAnswer
+  /** Scrapes instead of Chrome. Without it Tap's real scraper runs (fine for refused URLs). */
+  scrape?: Scraper
 }
 
 export interface Tap {
@@ -179,11 +206,15 @@ export interface Tap {
   models(): Promise<{ status: number; body: any }>
   /**
    * Downloads a model the way Tap's server does, into the same models folder.
-   * Ticket 04's scrape-with-analysis route will be the real caller.
+   * POST /llm/scrape is the real caller.
    */
   download(model: string, file: string, options?: DownloadModelOptions): ReturnType<typeof downloadModel>
+  /** POST a JSON body to a path on Tap and return the status and parsed JSON body. */
+  post(path: string, body: unknown): Promise<{ status: number; body: any }>
   huggingFace: FakeHuggingFace
+  runner: FakeRunnerLog
   modelsDir: string
+  outputDir: string
   stop(): Promise<void>
 }
 
@@ -197,11 +228,32 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     writeFileSync(full, "fake gguf")
   }
 
+  const outputDir = mkdtempSync(path.join(tmpdir(), "tap-output-"))
+
   const device = options.device ?? devices.gpu(8 * GB)
-  const runner: ModelRunner = { deviceMemory: async () => device }
+  const answer = options.answer ?? ((_, i) => sectionAnswer(`Summary ${i + 1}.`, [`Point ${i + 1}`], [[`Fact ${i + 1}`, `${i + 1}`]]))
+  const log: FakeRunnerLog = { loads: [], disposals: 0, prompts: [], failLoad: null }
+  const runner: ModelRunner = {
+    deviceMemory: async () => device,
+    async load(modelPath) {
+      if (log.failLoad) throw log.failLoad
+      log.loads.push(modelPath)
+      return {
+        async answer(prompt) {
+          log.prompts.push(prompt)
+          const result = answer(prompt, log.prompts.length - 1)
+          if (result instanceof Error) throw result
+          return result
+        },
+        async dispose() {
+          log.disposals++
+        },
+      }
+    },
+  }
 
   const config = { modelsDir, hfToken: options.hfToken, huggingFaceUrl: options.huggingFaceUrl ?? huggingFace.url }
-  const server = startServer({ port: 0, runner, ...config })
+  const server = startServer({ port: 0, runner, outputDir, scrape: options.scrape, ...config })
   const modelDeps = createModelDeps(config)
 
   async function get(pathAndQuery: string) {
@@ -209,17 +261,30 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     return { status: res.status, body: await res.json() }
   }
 
+  async function post(pathname: string, body: unknown) {
+    const res = await fetch(new URL(pathname, server.url), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    return { status: res.status, body: await res.json() }
+  }
+
   return {
     get,
+    post,
     lookup: (name) => get(`/llm/model-info?name=${encodeURIComponent(name)}`),
     models: () => get("/llm/models"),
     download: (model, file, downloadOptions) => downloadModel(model, file, modelDeps, downloadOptions),
     huggingFace,
+    runner: log,
     modelsDir,
+    outputDir,
     async stop() {
       await server.stop(true)
       await huggingFace.stop()
       rmSync(modelsDir, { recursive: true, force: true })
+      rmSync(outputDir, { recursive: true, force: true })
     },
   }
 }
