@@ -1,4 +1,5 @@
 import type { ScrapeSettings } from "../../shared/scrape-settings"
+import type { ModelLookup } from "../../shared/model-lookup"
 
 export interface ScrapeResult {
   site_data_as_html: string
@@ -43,4 +44,23 @@ export async function getServerStatus(): Promise<ServerStatus | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Calls `GET /llm/model-info`: the model's sizes, how each fits this computer and
+ * a suggested one. Throws an Error whose message is safe to show the user, or a
+ * DOMException named "AbortError" if `signal` cancels it.
+ */
+export async function lookupModel(name: string, signal?: AbortSignal): Promise<ModelLookup> {
+  let res: Response
+  try {
+    res = await fetch(`/llm/model-info?name=${encodeURIComponent(name)}`, { signal })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw new Error("Couldn't reach Tap's server. Check that it's running.")
+  }
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || "Something went wrong while looking that model up.")
+  return data
 }

@@ -57,6 +57,12 @@
         to { transform: scaleY(1); }
     }
 
+    /* a button that just changed what it does grows a little and settles */
+    @keyframes nudge {
+        0%, 100% { transform: scale(1); }
+        40% { transform: scale(1.06); }
+    }
+
     @keyframes pop {
         from { transform: scale(0.5); opacity: 0; }
         to { transform: scale(1); opacity: 1; }
@@ -145,6 +151,20 @@
         @apply border-2 bg-accent shadow-offset-md hover:bg-accent;
     }
 
+    /* the LLM Assisted button with a model active: Midnight fill, Batter icon, a nudge when a model is chosen */
+    .btn-secondary[data-llm] {
+        @apply border-2 border-paragraph bg-paragraph text-background duration-300 hover:bg-paragraph/90;
+    }
+
+    .btn-secondary[data-llm="new"] {
+        animation: nudge 420ms var(--ease-bounce);
+    }
+
+    /* an icon-only button, as tall as the button beside it (the LLM Assisted button by Scrape) */
+    .btn-square {
+        @apply aspect-square px-0;
+    }
+
     .btn-sm {
         @apply px-3 py-2.5 text-xs;
     }
@@ -168,6 +188,11 @@
         @apply mb-2 block text-lg font-bold;
     }
 
+    /* an inline text link (or a button that reads as one) */
+    .text-link {
+        @apply cursor-pointer rounded underline underline-offset-4 hover:text-paragraph;
+    }
+
     .hint {
         @apply text-sm text-paragraph/70;
     }
@@ -188,6 +213,11 @@
 
     .option-card:has(input:checked) {
         @apply border-accent bg-accent/10;
+    }
+
+    /* a choice that can't be made (a model size too big for this computer): dashed and greyed, text kept readable */
+    .option-card:has(input:disabled) {
+        @apply cursor-not-allowed border-dashed bg-paragraph/5 hover:bg-paragraph/5;
     }
 
     .option-card input[type="radio"],
@@ -236,6 +266,16 @@
     /* Surfaces */
     .card {
         @apply rounded-2xl border-2 border-corners bg-surface p-6 shadow-offset-md;
+    }
+
+    /* A panel floating over the page, anchored under a field (the LLM Assisted picker). It floats, so shadow-float. */
+    .float-card {
+        @apply rounded-2xl border-2 border-corners bg-surface p-5 text-paragraph shadow-float sm:p-6;
+    }
+
+    /* A small floating note under an info button, shown on hover or a click. It floats, so shadow-float. */
+    .tip {
+        @apply rounded-xl border-2 border-corners bg-surface p-3 text-sm text-paragraph/80 shadow-float;
     }
 
     .scroll-pane {
@@ -322,12 +362,29 @@
         outline-color: var(--color-paragraph);
     }
 
-    /* no border or ring on the band: a soft Midnight edge shows focus instead */
+    /* no ring on the band: a Midnight border shows focus (Maple would vanish against the band) */
     .band .input {
-        @apply border-transparent bg-surface focus:border-paragraph/30;
+        @apply border-transparent bg-surface focus:border-paragraph/60;
     }
 
     .band .input:focus-visible {
+        outline: none;
+    }
+
+    /* a .card on the band is back on white, so its fields look as they do on the page */
+    .band .card .input,
+    .band .float-card .input {
+        @apply border-corners bg-paragraph/5 focus:border-accent;
+    }
+
+    .band .card :focus-visible,
+    .band .card .input:focus-visible,
+    .band .float-card :focus-visible {
+        outline: 2px solid var(--color-accent);
+    }
+
+    /* in the floating panel a field shows focus with its Maple border alone, no ring around it */
+    .band .float-card .input:focus-visible {
         outline: none;
     }
 

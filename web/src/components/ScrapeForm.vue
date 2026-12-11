@@ -1,14 +1,64 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue"
 import Icon, { type IconName } from "./Icon.vue"
 import PancakeStack from "./PancakeStack.vue"
+import ModelPicker from "./ModelPicker.vue"
+import { useSettingsStore } from "../stores/settings"
+import { shortModelName } from "../../../shared/model-lookup"
 
 defineProps<{ error: string }>()
 const emit = defineEmits<{ submit: [] }>()
 const url = defineModel<string>({ required: true })
 
+const settings = useSettingsStore()
+
 const input = useTemplateRef("input")
 onMounted(() => input.value?.focus())
+
+// LLM Assisted: the square button by Scrape opens the panel under the link field. The panel stays
+// open until it's hidden; "Use this model" turns the mode on, "Turn off" in the panel turns it off.
+const activeModel = computed(() =>
+  settings.llm.enabled && settings.llm.model && settings.llm.quantFile ? shortModelName(settings.llm.model) : "",
+)
+// a mode left on without a model (an older saved choice) opens the panel to finish picking
+const panelOpen = ref(settings.llm.enabled && !activeModel.value)
+// the panel is built the first time it's needed, then kept, so a hidden panel keeps its lookup
+const panelBuilt = ref(panelOpen.value || settings.llm.enabled)
+const llmButton = useTemplateRef("llmButton")
+
+async function togglePanel() {
+  if (panelOpen.value) return hidePanel()
+  panelBuilt.value = true
+  panelOpen.value = true
+  await nextTick()
+  document.getElementById("llm-panel-title")?.focus()
+}
+
+function hidePanel(returnFocus = true) {
+  panelOpen.value = false
+  if (returnFocus) llmButton.value?.focus()
+}
+
+// A press anywhere outside the panel (or its button) hides it, and focus stays where the press put it.
+const panel = useTemplateRef("panel")
+function onPressOutside(event: PointerEvent) {
+  const target = event.target as Node
+  if (!panelOpen.value || panel.value?.contains(target) || llmButton.value?.contains(target)) return
+  hidePanel(false)
+}
+onMounted(() => document.addEventListener("pointerdown", onPressOutside))
+onBeforeUnmount(() => document.removeEventListener("pointerdown", onPressOutside))
+
+function turnOff() {
+  settings.llm.enabled = false
+  hidePanel()
+}
+
+// The LLM Assisted button gives a small nudge when a model becomes active (not on load).
+const nudge = ref(false)
+watch(activeModel, (now, before) => {
+  if (now && now !== before) nudge.value = true
+})
 
 const examples = [
   { label: "Wikipedia: Pancake", url: "https://en.wikipedia.org/wiki/Pancake" },
@@ -74,7 +124,8 @@ const facts: { icon: IconName; title: string; text: string }[] = [
             Tap reads the page, scrapes off the scripts, styles and clutter, and hands back the text.
           </p>
 
-          <form class="mt-8 flex max-w-2xl flex-col gap-3 sm:flex-row" @submit.prevent="emit('submit')">
+          <div class="relative mt-8 max-w-2xl">
+          <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="emit('submit')">
             <label for="link" class="sr-only">Web page link</label>
             <div class="relative flex-1">
               <Icon name="link" class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-paragraph/60" />
@@ -91,11 +142,49 @@ const facts: { icon: IconName; title: string; text: string }[] = [
                 placeholder="https://example.com"
               >
             </div>
-            <button type="submit" class="btn-secondary btn-lg">
-              Scrape page
+            <div class="flex gap-3">
+            <button type="submit" class="btn-secondary btn-lg flex-1">
+              Scrape
               <Icon name="arrow-right" />
             </button>
+            <button
+              ref="llmButton"
+              type="button"
+              class="btn-secondary btn-lg btn-square"
+              :data-llm="activeModel ? (nudge ? 'new' : 'on') : undefined"
+              :aria-pressed="!!activeModel"
+              aria-haspopup="dialog"
+              :aria-expanded="panelOpen"
+              aria-label="LLM Assisted"
+              :title="activeModel ? `LLM Assisted: ${activeModel}` : 'LLM Assisted'"
+              @click="togglePanel"
+              @animationend="nudge = false"
+            >
+              <Icon name="sparkles" />
+            </button>
+            </div>
           </form>
+
+          <!-- the model that will read the page, under the field -->
+          <Transition name="label" mode="out-in">
+            <p v-if="activeModel" :key="activeModel" class="mt-2 flex items-center gap-1.5 text-sm text-paragraph/80">
+              <Icon name="sparkles" class="size-4" />
+              LLM Assisted with {{ activeModel }}
+            </p>
+          </Transition>
+
+          <!-- the LLM Assisted panel floats under the link field -->
+          <Transition name="float">
+            <div
+              v-if="panelBuilt"
+              v-show="panelOpen"
+              ref="panel"
+              class="absolute top-full left-0 z-20 mt-3 w-[min(46rem,calc(100vw-2.5rem))] origin-top sm:w-[min(46rem,calc(100vw-4rem))]"
+            >
+              <ModelPicker @hide="hidePanel" @use="hidePanel" @off="turnOff" />
+            </div>
+          </Transition>
+          </div>
 
           <p
             v-if="error"
@@ -145,3 +234,43 @@ const facts: { icon: IconName; title: string; text: string }[] = [
     </ul>
   </section>
 </template>
+
+<style scoped>
+/* the LLM panel drops in from under the link field, and lifts away when hidden */
+.float-enter-active {
+    transition: opacity 220ms ease-out, transform 380ms var(--ease-bounce);
+}
+
+.float-leave-active {
+    transition: opacity 160ms ease-in, transform 160ms ease-in;
+}
+
+.float-enter-from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+}
+
+.float-leave-to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+}
+
+/* the model line under the field fades through when the model changes */
+.label-enter-active {
+    transition: opacity 200ms ease-out, transform 260ms var(--ease-bounce);
+}
+
+.label-leave-active {
+    transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+
+.label-enter-from {
+    opacity: 0;
+    transform: translateY(6px);
+}
+
+.label-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
+}
+</style>

@@ -41,8 +41,10 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 |---|---|
 | `.btn` | Primary action (Maple fill, Midnight label). Add `w-full` or `px-8` for sizing. |
 | `.btn-secondary` | Secondary, back or cancel action, and links styled as buttons (outline, Midnight label) |
+| `.btn-secondary[data-llm]` | The LLM Assisted button with a model active: Midnight fill, Batter icon. `data-llm="new"` nudges it once when a model is chosen |
 | `.btn-toggle` + `aria-pressed` | Mutually exclusive button pair. The pressed button renders as primary. |
 | `.btn-sm` / `.btn-lg` | Size modifiers for any button |
+| `.btn-square` | Icon-only button as tall as its neighbour (the LLM Assisted button by Scrape); give it an `aria-label` |
 | `.icon` | Applied by `Icon.vue`; size with `size-*` |
 | `.chip` | Small pressable sticker (the "Try one" example links) |
 | `.segmented` + `data-active="first|second"` > `.segmented-thumb` + `.segmented-option` (`aria-pressed`) | Two-option switch with a sliding Maple thumb |
@@ -52,17 +54,20 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `.field-label` | Label above a field (`<label for>`), 18 / bold |
 | `.hint` | Helper text under a field |
 | `.field-error` | Inline error text |
+| `.text-link` | Inline underlined link, or a button that reads as one (the footer links) |
 | `.notice` | Maple tip box |
-| `.option-card` | Row wrapping a radio or checkbox. Highlights itself when checked. |
+| `.option-card` | Row wrapping a radio or checkbox. Highlights itself when checked; dashed and greyed when its input is `disabled`. |
 | `.pill` + `.pill-new` / `-ok` / `-warn` / `-danger` / `-muted` / `-accent` | Small status badges |
 | `.tab` + `aria-selected` | Tab buttons (`role="tab"`) |
 | `.card` | Raised white panel |
+| `.float-card` | White panel floating over the page, anchored under a field (the LLM Assisted picker). Uses `shadow-float`; on the band its fields look as in a `.card` |
+| `.tip` | Small floating note under an info button (`role="tooltip"`), shown on hover and pinned by a click. Uses `shadow-float` |
 | `.scroll-pane` | Scrollable region (max 70vh, thin scrollbar). Combine with `.card`. |
 | `.display` | Big bold heading: one per screen |
 | `.page-title` | Page title, 36 / semibold / −2% |
 | `.section-heading` | Light editorial heading (20px → 30px, regular) |
 | `.wordmark` | The "pancakes" name in text: semibold, lowercase, −2% |
-| `.band` | Full-width Maple strip (the start screen hero). Inside it, `.input` is white with no border or ring, `.field-error` sits on a white tag, and the focus ring turns Midnight. The start-screen header gets the same Maple through `data-band`. |
+| `.band` | Full-width Maple strip (the start screen hero). Inside it, `.input` is white with no ring and shows focus with a Midnight border, `.field-error` sits on a white tag, and the focus ring turns Midnight; a `.card` on the band brings back the normal field look and Maple ring. The start-screen header gets the same Maple through `data-band`. |
 | `.ticket` > `.ticket-tear` | Tilted order-slip card with a dashed, notched tear line (the start screen facts). Grows a little, swings a bit further and lifts on hover. |
 | `.band-drip` | Syrup drip SVG hanging off the bottom of a `.band`. It pours once when the screen appears. |
 | `.card-title` | Title of a `.card` section (18 / semibold), usually with a `.hint` under it |
@@ -80,7 +85,8 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 |---|---|
 | `Icon.vue` | Outline icons (`name` prop). Add new icons to its `PATHS` map (24×24, 2px stroke). |
 | `PancakeStack.vue` | The Pancakes logo mark, drawn from `pancakes-assets/logo-exports/pancakes-mark.svg` and split into layers; builds itself on the first load only, then blinks. Keep its paths in step with the logo. |
-| `ScrapeForm.vue` | Syrup band hero, URL form, example links (`v-model` the URL, `error` prop, `submit` event) |
+| `ScrapeForm.vue` | Syrup band hero, URL form, example links, the LLM Assisted button by Scrape, its panel and the active model's name under the field (`v-model` the URL, `error` prop, `submit` event) |
+| `ModelPicker.vue` | LLM Assisted panel (a `.float-card` under the link field, opened by the square sparkles button by Scrape, closed by Hide, Esc or a click outside it): an info tip by the title (this computer, what downloading means), your models (filled by ticket 03; a double-click uses one), model lookup, sizes, token field for gated models. "Use this model" turns the mode on with that choice, "Turn off" at the top of the panel turns it off (`hide`, `use`, `off` events); the token is kept in memory only. |
 | `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event) |
 | `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event) |
 | `HistoryDrawer.vue` | Side panel (modal `<dialog>`) with the recently scraped links from the history store (`v-model:open`, `scrape` event with the URL) |

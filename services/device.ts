@@ -1,15 +1,6 @@
-/** What this machine has free for running a model. */
-export interface DeviceMemory {
-  /** The GPU backend node-llama-cpp uses ("metal", "cuda", "vulkan"), or false for none. */
-  gpu: string | false
-  /** Bytes. */
-  vramFree: number
-  /** Bytes. */
-  ramFree: number
-}
+import type { DeviceMemory, Fit } from "../shared/model-lookup"
 
-/** Where a model file can run: on the GPU, on the CPU only (slower), on neither, or unknown (no size). */
-export type Fit = "gpu" | "cpu" | "too-big" | "unknown"
+export type { DeviceMemory, Fit }
 
 /** Memory a loaded model needs on top of its file size (context, buffers). */
 export const RUNTIME_OVERHEAD_BYTES = 1.5e9
