@@ -87,10 +87,11 @@ The UI uses the **Pancakes theme**. The source of truth is the [Pancakes Brand G
 | `PancakeStack.vue` | The Pancakes logo mark, drawn from `pancakes-assets/logo-exports/pancakes-mark.svg` and split into layers; builds itself on the first load only, then blinks. Keep its paths in step with the logo. |
 | `ScrapeForm.vue` | Syrup band hero, URL form, example links, the LLM Assisted button by Scrape, its panel and the active model's name under the field (`v-model` the URL, `error` prop, `submit` event) |
 | `ModelPicker.vue` | LLM Assisted panel (a `.float-card` under the link field, opened by the square sparkles button by Scrape, closed by Hide, Esc or a click outside it): an info tip by the title (this computer, what downloading means), your models (from `GET /llm/models`; a double-click uses one), model lookup with those models suggested as you type, sizes, token field for gated models. "Use this model" turns the mode on with that choice, "Turn off" at the top of the panel turns it off (`hide`, `use`, `off` events); the token is kept in memory only. |
-| `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event) |
+| `PancakeLoader.vue` | Flipping-pancake loader with the scrape steps and Cancel (`url` prop, `cancel` event). With the `llm` prop (an LLM Assisted run) it follows `GET /llm/progress` instead: the run's stages, a `.progress` bar, download bytes and "Section N of M" |
 | `SettingsView.vue` | Scraper settings screen, bound to the settings store (`back` event) |
 | `HistoryDrawer.vue` | Side panel (modal `<dialog>`) with the recently scraped links from the history store (`v-model:open`, `scrape` event with the URL) |
 | `OnboardingTour.vue` | First-run tour (after Sunny Side Up's): opens once per browser, reopened from the footer's "Take the tour". Its screenshots live in `public/onboarding/`; after a UI change run `bun run dev`, then `bun run shots` to retake them. |
-| `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download |
+| `ScrapeResultView.vue` | Result: stats, Markdown/HTML switch, copy (with fallback) and download. A result with an analysis gets Analysis, Facts and Page tabs (`.tab`); copy and download take the open tab (`.md`, `.json`, `.md`/`.html`) |
+| `AnalysisView.vue` | The model's analysis Markdown shown as readable sections (`markdown` prop). Reads the analyser's fixed shape block by block into text, never as HTML |
 
 Screens switch through the `screen` transition in `App.vue`.
