@@ -46,3 +46,17 @@ export function shortModelName(model: string): string {
   const short = repo.replace(/[-_.](gguf|instruct|chat|it)\b/gi, "").replace(/[-_]+/g, " ").trim()
   return short || repo
 }
+
+/** A model file downloaded before, as GET /llm/models lists it. */
+export interface InstalledModel {
+  /** The repo, e.g. "Qwen/Qwen2.5-0.5B-Instruct-GGUF". */
+  model: string
+  /** File name in the repo. */
+  file: string
+  /** e.g. "Q4_K_M"; "UNKNOWN" when the file name doesn't say. */
+  quant: string
+  /** Bytes on disk. */
+  size: number
+  /** ISO time it finished downloading. */
+  downloadedAt: string
+}

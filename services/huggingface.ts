@@ -1,5 +1,18 @@
+import { open } from "node:fs/promises"
+
 /** Hugging Face couldn't be reached, or answered with a server error. */
 export class HuggingFaceUnreachableError extends Error {}
+
+/** Hugging Face refused a download: no token, a token it doesn't accept, or a licence not yet accepted. The message is safe to show. */
+export class HuggingFaceAccessError extends Error {}
+
+export interface DownloadOptions {
+  /** Used instead of the token from Tap's config, for this download only. */
+  token?: string
+  signal?: AbortSignal
+  /** Called as bytes arrive; `total` is missing when Hugging Face doesn't send a length. */
+  onProgress?: (received: number, total: number | undefined) => void
+}
 
 export interface HfFile {
   /** Path of the file inside the repo, e.g. "qwen2.5-0.5b-instruct-q4_k_m.gguf". */
@@ -37,6 +50,63 @@ const LOOKUP_TIMEOUT_MS = 15_000
 
 export function createHuggingFace({ baseUrl = "https://huggingface.co", token }: HuggingFaceOptions = {}) {
   return {
+    /**
+     * Downloads `file` from the repo into `dest`, which it creates or overwrites.
+     * On any failure `dest` may hold part of the file: the caller removes it.
+     * Throws HuggingFaceAccessError, HuggingFaceUnreachableError, or the signal's abort reason.
+     */
+    async downloadFile(repoId: string, file: string, dest: string, options: DownloadOptions = {}): Promise<number> {
+      const auth = options.token || token
+      const path = file.split("/").map(encodeURIComponent).join("/")
+      let res: Response
+      try {
+        res = await fetch(`${baseUrl}/${repoId}/resolve/main/${path}`, {
+          headers: auth ? { Authorization: `Bearer ${auth}` } : undefined,
+          signal: options.signal,
+        })
+      } catch (err) {
+        options.signal?.throwIfAborted()
+        throw new HuggingFaceUnreachableError(`Couldn't reach Hugging Face to download ${repoId}/${file}`, { cause: err })
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        await res.body?.cancel()
+        throw new HuggingFaceAccessError(auth
+          ? `Hugging Face refused the download of ${repoId}. Check that your token is right and that you've accepted the model's licence on its Hugging Face page.`
+          : `${repoId} is gated: accept its licence on Hugging Face and add a token, then try again.`)
+      }
+      if (!res.ok || !res.body) {
+        await res.body?.cancel()
+        throw new HuggingFaceUnreachableError(`Hugging Face answered ${res.status} for ${repoId}/${file}`)
+      }
+
+      const length = Number(res.headers.get("content-length"))
+      const total = Number.isFinite(length) && length > 0 ? length : undefined
+      let received = 0
+      const reader = res.body.getReader()
+      const out = await open(dest, "w")
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          await out.write(value)
+          received += value.byteLength
+          options.onProgress?.(received, total)
+        }
+      } catch (err) {
+        reader.cancel().catch(() => {})
+        options.signal?.throwIfAborted()
+        throw new HuggingFaceUnreachableError(`The download of ${repoId}/${file} broke off`, { cause: err })
+      } finally {
+        await out.close()
+      }
+
+      if (total !== undefined && received !== total) {
+        throw new HuggingFaceUnreachableError(`The download of ${repoId}/${file} stopped at ${received} of ${total} bytes`)
+      }
+      return received
+    },
+
     /** Looks a model up. `repoId` must pass isRepoId. */
     async lookupModel(repoId: string): Promise<HfModel> {
       let res: Response

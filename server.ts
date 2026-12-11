@@ -25,11 +25,19 @@ export interface ServerOptions {
   huggingFaceUrl?: string
 }
 
-export function startServer(options: ServerOptions) {
-  const lookupDeps = {
+/** The Hugging Face client and model store a server with these options uses. Tests download through the same ones. */
+export function createModelDeps(options: Pick<ServerOptions, "modelsDir" | "hfToken" | "huggingFaceUrl">) {
+  return {
     huggingFace: createHuggingFace({ baseUrl: options.huggingFaceUrl, token: options.hfToken }),
-    runner: options.runner,
     store: createModelStore(options.modelsDir),
+  }
+}
+
+export function startServer(options: ServerOptions) {
+  const modelDeps = createModelDeps(options)
+  const lookupDeps = {
+    ...modelDeps,
+    runner: options.runner,
     tokenConfigured: Boolean(options.hfToken),
   }
 
@@ -63,6 +71,10 @@ export function startServer(options: ServerOptions) {
             throw err
           }
         }
+      },
+      // Models downloaded before, newest first (the model picker's "Your models" and name suggestions).
+      "/llm/models": {
+        GET: () => Response.json({ models: modelDeps.store.list() }),
       },
       "/scrape": {
         POST: async (req) =>  {

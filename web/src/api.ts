@@ -1,5 +1,5 @@
 import type { ScrapeSettings } from "../../shared/scrape-settings"
-import type { ModelLookup } from "../../shared/model-lookup"
+import type { InstalledModel, ModelLookup } from "../../shared/model-lookup"
 
 export interface ScrapeResult {
   site_data_as_html: string
@@ -63,4 +63,16 @@ export async function lookupModel(name: string, signal?: AbortSignal): Promise<M
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || "Something went wrong while looking that model up.")
   return data
+}
+
+/** Calls `GET /llm/models`: the models downloaded before, newest first. Empty when the server can't say. */
+export async function listModels(signal?: AbortSignal): Promise<InstalledModel[]> {
+  try {
+    const res = await fetch("/llm/models", { signal })
+    if (!res.ok) return []
+    const data = await res.json()
+    return Array.isArray(data?.models) ? data.models : []
+  } catch {
+    return []
+  }
 }

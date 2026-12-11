@@ -3,18 +3,37 @@
 // and a models folder in a temp dir. Tests talk to Tap only through its HTTP routes.
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { DeviceMemory } from "../services/device"
 import type { ModelRunner } from "../services/model-runner"
-import { startServer } from "../server"
+import { downloadModel, type DownloadModelOptions } from "../services/model-download"
+import { createModelDeps, startServer } from "../server"
 
 export const GB = 1e9
 
 /** A model as the fake Hugging Face serves it. */
 export interface FakeModel {
   gated?: false | "auto" | "manual"
+  /** For a gated model: whether the owner of FAKE_TOKEN accepted its licence. Defaults to true. */
+  licenceAccepted?: boolean
   files: { name: string; size?: number }[]
+}
+
+/** The only token the fake Hugging Face accepts. */
+export const FAKE_TOKEN = "hf_fake_good_token"
+
+/** Every file the fake serves is this many bytes, sent in chunks of CHUNK_BYTES. */
+export const FILE_BYTES = 64 * 1024
+const CHUNK_BYTES = 4 * 1024
+
+/** The bytes the fake serves for a file. */
+export function fakeFileBytes(file: string): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(FILE_BYTES)
+  const seed = new TextEncoder().encode(file)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = seed[i % seed.length]!
+  return bytes
 }
 
 /** The machine the fake runner reports. */
@@ -31,22 +50,81 @@ export interface FakeHuggingFace {
   authHeaders: (string | null)[]
   /** Make it answer every request with this status (e.g. 503), or null to answer normally. */
   failWith: number | null
+  /** File downloads it was asked for ("owner/name/file"), in order. */
+  downloads: string[]
+  /** Break every download off after this many bytes, or null to send whole files. */
+  breakDownloadsAfter: number | null
+  /** Wait this long between chunks of a download, so a test can cancel one mid-way. */
+  chunkDelayMs: number
   stop(): Promise<void>
 }
 
-export function startFakeHuggingFace(models: Record<string, FakeModel>): FakeHuggingFace {
+export async function startFakeHuggingFace(models: Record<string, FakeModel>): Promise<FakeHuggingFace> {
   const fake: FakeHuggingFace = {
     url: "",
     requests: [],
     authHeaders: [],
     failWith: null,
-    stop: async () => { await server.stop(true) },
+    downloads: [],
+    breakDownloadsAfter: null,
+    chunkDelayMs: 0,
+    stop: async () => {
+      await server.stop(true)
+      await new Promise((resolve) => cdn.close(resolve))
+    },
   }
+
+  function serveFile(req: Request, repoId: string, file: string): Response {
+    fake.downloads.push(`${repoId}/${file}`)
+    if (fake.failWith) return new Response("Down", { status: fake.failWith })
+    const model = models[repoId]
+    if (!model?.files.some((f) => f.name === file)) return new Response("Entry not found", { status: 404 })
+
+    if (model.gated) {
+      const auth = req.headers.get("authorization")
+      if (auth !== `Bearer ${FAKE_TOKEN}`) return new Response("Invalid credentials", { status: 401 })
+      if (model.licenceAccepted === false) return new Response("Access to this model is restricted", { status: 403 })
+    }
+
+    // Like the real one: the file comes from a CDN that Hugging Face redirects to.
+    const cdnPath = `/${encodeURIComponent(`${repoId}/${file}`)}`
+    return new Response(null, { status: 302, headers: { Location: `${cdnUrl}${cdnPath}` } })
+  }
+
+  // The CDN speaks raw HTTP so it can send a Content-Length and then cut the connection
+  // short, which is what a broken download looks like (Bun.serve can't do either for a stream).
+  const cdn = createServer((socket) => {
+    socket.on("error", () => {})
+    socket.once("data", async (data) => {
+      const target = data.toString("latin1").match(/^GET (\S+) /)?.[1] ?? "/"
+      const bytes = fakeFileBytes(decodeURIComponent(target.slice(1)).split("/").slice(2).join("/"))
+      socket.write(`HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${bytes.length}\r\nConnection: close\r\n\r\n`)
+      const limit = fake.breakDownloadsAfter
+      for (let sent = 0; sent < bytes.length; sent += CHUNK_BYTES) {
+        if (fake.chunkDelayMs) await Bun.sleep(fake.chunkDelayMs)
+        if (socket.destroyed) return
+        if (limit !== null && sent >= limit) {
+          socket.destroy()
+          return
+        }
+        socket.write(bytes.subarray(sent, sent + CHUNK_BYTES))
+      }
+      socket.end()
+    })
+  })
+  cdn.listen(0, "127.0.0.1")
+  let cdnUrl = ""
 
   const server = Bun.serve({
     port: 0,
     fetch(req) {
       const { pathname, searchParams } = new URL(req.url)
+      const resolve = pathname.match(/^\/([^/]+\/[^/]+)\/resolve\/main\/(.+)$/)
+      if (resolve) {
+        const file = resolve[2]!.split("/").map(decodeURIComponent).join("/")
+        return serveFile(req, decodeURIComponent(resolve[1]!), file)
+      }
+
       const match = pathname.match(/^\/api\/models\/([^/]+\/[^/]+)$/)
       if (!match) return new Response("Not found", { status: 404 })
 
@@ -69,6 +147,8 @@ export function startFakeHuggingFace(models: Record<string, FakeModel>): FakeHug
   })
 
   fake.url = server.url.origin
+  await new Promise<void>((resolve) => cdn.listening ? resolve() : cdn.once("listening", () => resolve()))
+  cdnUrl = `http://127.0.0.1:${(cdn.address() as AddressInfo).port}`
   return fake
 }
 
@@ -95,13 +175,20 @@ export interface Tap {
   /** GET a path on Tap and return the status and parsed JSON body. */
   get(pathAndQuery: string): Promise<{ status: number; body: any }>
   lookup(name: string): Promise<{ status: number; body: any }>
+  /** GET /llm/models: the models downloaded before. */
+  models(): Promise<{ status: number; body: any }>
+  /**
+   * Downloads a model the way Tap's server does, into the same models folder.
+   * Ticket 04's scrape-with-analysis route will be the real caller.
+   */
+  download(model: string, file: string, options?: DownloadModelOptions): ReturnType<typeof downloadModel>
   huggingFace: FakeHuggingFace
   modelsDir: string
   stop(): Promise<void>
 }
 
 export async function startTap(options: TapOptions = {}): Promise<Tap> {
-  const huggingFace = startFakeHuggingFace(options.models ?? {})
+  const huggingFace = await startFakeHuggingFace(options.models ?? {})
   const modelsDir = mkdtempSync(path.join(tmpdir(), "tap-models-"))
 
   for (const [repoId, file] of options.downloaded ?? []) {
@@ -113,13 +200,9 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
   const device = options.device ?? devices.gpu(8 * GB)
   const runner: ModelRunner = { deviceMemory: async () => device }
 
-  const server = startServer({
-    port: 0,
-    runner,
-    modelsDir,
-    hfToken: options.hfToken,
-    huggingFaceUrl: options.huggingFaceUrl ?? huggingFace.url,
-  })
+  const config = { modelsDir, hfToken: options.hfToken, huggingFaceUrl: options.huggingFaceUrl ?? huggingFace.url }
+  const server = startServer({ port: 0, runner, ...config })
+  const modelDeps = createModelDeps(config)
 
   async function get(pathAndQuery: string) {
     const res = await fetch(new URL(pathAndQuery, server.url))
@@ -129,6 +212,8 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
   return {
     get,
     lookup: (name) => get(`/llm/model-info?name=${encodeURIComponent(name)}`),
+    models: () => get("/llm/models"),
+    download: (model, file, downloadOptions) => downloadModel(model, file, modelDeps, downloadOptions),
     huggingFace,
     modelsDir,
     async stop() {
