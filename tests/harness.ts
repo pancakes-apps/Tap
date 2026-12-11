@@ -173,6 +173,22 @@ export interface FakeRunnerLog {
   prompts: string[]
   /** Make load() throw this, or null to load normally. */
   failLoad: Error | null
+  /** Wait this long in load(), so a test can cancel while the model loads. */
+  loadDelayMs: number
+  /** Wait this long before each answer, so a test can cancel mid-analysis. Cancelling cuts the wait short. */
+  answerDelayMs: number
+}
+
+/** Waits `ms`, or rejects with the signal's reason as soon as it's aborted (like the real runner). */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }, { once: true })
+  })
 }
 
 /** A URL nothing listens on: Hugging Face is down or the machine is offline. */
@@ -210,7 +226,13 @@ export interface Tap {
    */
   download(model: string, file: string, options?: DownloadModelOptions): ReturnType<typeof downloadModel>
   /** POST a JSON body to a path on Tap and return the status and parsed JSON body. */
-  post(path: string, body: unknown): Promise<{ status: number; body: any }>
+  post(path: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: any }>
+  /** GET /llm/progress. */
+  progress(): Promise<any>
+  /** POST /llm/cancel. */
+  cancel(runId?: string): Promise<{ status: number; body: any }>
+  /** Polls /llm/progress until `until` holds for it (or 5 s pass), and returns every distinct progress seen. */
+  watch(until: (progress: any) => boolean): Promise<any[]>
   huggingFace: FakeHuggingFace
   runner: FakeRunnerLog
   modelsDir: string
@@ -232,15 +254,17 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
 
   const device = options.device ?? devices.gpu(8 * GB)
   const answer = options.answer ?? ((_, i) => sectionAnswer(`Summary ${i + 1}.`, [`Point ${i + 1}`], [[`Fact ${i + 1}`, `${i + 1}`]]))
-  const log: FakeRunnerLog = { loads: [], disposals: 0, prompts: [], failLoad: null }
+  const log: FakeRunnerLog = { loads: [], disposals: 0, prompts: [], failLoad: null, loadDelayMs: 0, answerDelayMs: 0 }
   const runner: ModelRunner = {
     deviceMemory: async () => device,
     async load(modelPath) {
+      if (log.loadDelayMs) await Bun.sleep(log.loadDelayMs)
       if (log.failLoad) throw log.failLoad
       log.loads.push(modelPath)
       return {
-        async answer(prompt) {
+        async answer(prompt, _schema, signal) {
           log.prompts.push(prompt)
+          if (log.answerDelayMs) await sleep(log.answerDelayMs, signal)
           const result = answer(prompt, log.prompts.length - 1)
           if (result instanceof Error) throw result
           return result
@@ -261,18 +285,34 @@ export async function startTap(options: TapOptions = {}): Promise<Tap> {
     return { status: res.status, body: await res.json() }
   }
 
-  async function post(pathname: string, body: unknown) {
+  async function post(pathname: string, body: unknown, signal?: AbortSignal) {
     const res = await fetch(new URL(pathname, server.url), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     })
     return { status: res.status, body: await res.json() }
   }
 
+  const progress = async () => (await get("/llm/progress")).body
+
   return {
     get,
     post,
+    progress,
+    cancel: (runId) => post("/llm/cancel", runId ? { runId } : {}),
+    async watch(until) {
+      const seen: any[] = []
+      const deadline = Date.now() + 5_000
+      for (;;) {
+        const p = await progress()
+        if (JSON.stringify(p) !== JSON.stringify(seen.at(-1))) seen.push(p)
+        if (until(p)) return seen
+        if (Date.now() > deadline) throw new Error(`Progress never got there; last: ${JSON.stringify(p)}`)
+        await Bun.sleep(2)
+      }
+    },
     lookup: (name) => get(`/llm/model-info?name=${encodeURIComponent(name)}`),
     models: () => get("/llm/models"),
     download: (model, file, downloadOptions) => downloadModel(model, file, modelDeps, downloadOptions),

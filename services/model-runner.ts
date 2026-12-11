@@ -15,8 +15,9 @@ export interface LoadedModel {
   /**
    * Answers one prompt in a fresh context: nothing from earlier prompts is carried
    * over. The answer is forced into `schema` by a grammar; returns the raw text.
+   * An aborted `signal` stops it mid-answer with the signal's reason.
    */
-  answer(prompt: string, schema: GbnfJsonSchema): Promise<string>
+  answer(prompt: string, schema: GbnfJsonSchema, signal?: AbortSignal): Promise<string>
   /** Releases the model from memory. */
   dispose(): Promise<void>
 }
