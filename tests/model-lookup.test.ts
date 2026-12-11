@@ -120,6 +120,15 @@ describe("GET /llm/model-info", () => {
       expect(body.quants.every((q: { fit: string }) => q.fit === "too-big")).toBe(true)
       expect(body.suggestedQuant).toBe("qwen2.5-0.5b-instruct-q5_k_m.gguf")
     })
+
+    test("on a machine that can't run models at all: every size is too big, and the device says why", async () => {
+      tap = await startTap({ models: { [REPO]: QWEN }, device: devices.noRuntime(64 * GB) })
+
+      const { body } = await tap.lookup(REPO)
+
+      expect(body.device.cannotRunModels).toBe(true)
+      expect(body.quants.map((q: any) => q.fit)).toEqual(["too-big", "too-big", "too-big", "too-big", "too-big"])
+    })
   })
 
   describe("gated models and the token", () => {

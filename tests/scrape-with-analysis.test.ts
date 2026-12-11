@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { KEPT_RUNS } from "../services/run-record"
 import type { Scraper } from "../server"
-import { FAKE_TOKEN, GB, sectionAnswer, startTap, type FakeAnswer, type FakeModel, type Tap } from "./harness"
+import { devices, FAKE_TOKEN, GB, sectionAnswer, startTap, type FakeAnswer, type FakeModel, type Tap } from "./harness"
 
 const REPO = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"
 const Q4 = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
@@ -184,6 +184,20 @@ describe("POST /llm/scrape: the model", () => {
 
     expect(status).toBe(500)
     expect(body.error).toContain("Couldn't load the model")
+  })
+
+  test("a machine that can't run models is told so before anything is scraped or downloaded", async () => {
+    const scraper = fakeScraper("# Menu")
+    tap = await startTap({ models: { [REPO]: QWEN }, device: devices.noRuntime(), scrape: scraper.scrape })
+
+    const { status, body } = await analyse(tap)
+
+    expect(status).toBe(503)
+    expect(body.error).toBe("Tap can't run models on this computer. Normal scraping still works; turn LLM Assisted off to use it.")
+    expect(scraper.calls).toEqual([])
+    expect(tap.huggingFace.downloads).toEqual([])
+    expect(tap.runner.loads).toEqual([])
+    expect((await tap.progress()).stage).toBe("idle")
   })
 })
 

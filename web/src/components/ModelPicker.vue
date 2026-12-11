@@ -176,6 +176,7 @@ const fitPills: Record<Fit, { label: string; tone: string }> = {
 
 const GPU_NAMES: Record<string, string> = { metal: "Apple GPU (Metal)", cuda: "NVIDIA GPU (CUDA)", vulkan: "GPU (Vulkan)" }
 function describeDevice(d: DeviceMemory): string {
+  if (d.cannotRunModels) return "Tap can't run models here: its model runtime didn't start (the server log says why)."
   const ram = `${formatBytes(d.ramFree)} of memory free`
   if (!d.gpu) return `No GPU found, ${ram}.`
   return `${GPU_NAMES[d.gpu] ?? `GPU (${d.gpu})`} with ${formatBytes(d.vramFree)} free, ${ram}.`
@@ -332,7 +333,8 @@ function describeDevice(d: DeviceMemory): string {
       </fieldset>
       <p v-if="nothingFits" class="field-error mt-3 flex items-start gap-1.5">
         <Icon name="alert" class="mt-0.5" />
-        None of these sizes fits in this computer's memory. Try a smaller model.
+        <span v-if="result?.device.cannotRunModels">Tap can't run models on this computer: its model runtime didn't start. Normal scraping still works.</span>
+        <span v-else>None of these sizes fits in this computer's memory. Try a smaller model.</span>
       </p>
 
       <Transition name="reveal" mode="out-in">
