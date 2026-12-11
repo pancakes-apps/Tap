@@ -25,9 +25,9 @@ const steps: Step[] = [
   },
   {
     title: "Scrape any page",
-    image: { src: "/onboarding/scrape.jpg", alt: "The link field with a web address in it, and the Scrape page button", kind: "card" },
+    image: { src: "/onboarding/scrape.jpg", alt: "The link field with a web address in it, and the Scrape button", kind: "card" },
     points: [
-      "Paste a link and press Scrape page, or Enter. Tap opens the page in a browser on your computer and reads it.",
+      "Paste a link and press Scrape, or Enter. Tap opens the page in a browser on your computer and reads it.",
       "Not sure what to try? Pick one of the examples under the field.",
       "Changed your mind? Cancel stops it while it's cooking.",
     ],
@@ -39,6 +39,15 @@ const steps: Step[] = [
       "Switch between the clean Markdown and the cleaned-up HTML.",
       "Copy it in one click, or download it as a .md or .html file.",
       "Scrape another page takes you back to the start.",
+    ],
+  },
+  {
+    title: "Let a local model read it",
+    image: { src: "/onboarding/llm.jpg", alt: "The LLM Assisted panel under the link field, with a model and its sizes", kind: "card" },
+    points: [
+      "Press the sparkles button next to Scrape and pick a model from Hugging Face. Tap suggests a size that fits this computer.",
+      "Tap downloads the model you pick (often a few GB, once) and runs it on this computer. It uses disk space and memory, and reading a long page can take a few minutes.",
+      "Use this model turns it on: the sparkles button turns dark and the model's name shows under the field. Turn it off at the top of the same panel.",
     ],
   },
   {

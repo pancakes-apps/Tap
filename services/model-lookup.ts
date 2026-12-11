@@ -1,4 +1,5 @@
-import { estimateFit, type DeviceMemory, type Fit } from "./device"
+import { EXAMPLE_MODEL, type ModelLookup, type RatedQuant } from "../shared/model-lookup"
+import { estimateFit } from "./device"
 import { isRepoId, listGgufQuants, pickMiddleQuant, type HuggingFace } from "./huggingface"
 import type { ModelRunner } from "./model-runner"
 import type { ModelStore } from "./model-store"
@@ -8,25 +9,6 @@ export class ModelLookupError extends Error {
   constructor(message: string, readonly status: number) {
     super(message)
   }
-}
-
-export interface RatedQuant {
-  file: string
-  quant: string
-  size?: number
-  fit: Fit
-  downloaded: boolean
-}
-
-export interface ModelLookup {
-  exists: true
-  gated: boolean
-  /** Whether Tap's config holds a Hugging Face token (HF_TOKEN). */
-  tokenConfigured: boolean
-  device: DeviceMemory
-  quants: RatedQuant[]
-  /** File name of the suggested quant, or null if there are none. */
-  suggestedQuant: string | null
 }
 
 export interface LookupDeps {
@@ -40,7 +22,7 @@ export interface LookupDeps {
 export async function lookupModel(name: string, deps: LookupDeps): Promise<ModelLookup> {
   if (!isRepoId(name)) {
     throw new ModelLookupError(
-      "That isn't a Hugging Face model name. Names look like owner/model, for example Qwen/Qwen2.5-0.5B-Instruct-GGUF.",
+      `That isn't a Hugging Face model name. Names look like owner/model, for example ${EXAMPLE_MODEL}.`,
       400,
     )
   }

@@ -118,11 +118,11 @@ function onCancel() {
     <!-- same footer as the other Pancakes apps (e.g. Sunny Side Up) -->
     <footer class="text-center text-sm text-paragraph/70">
       Made with ❤️ by
-      <a href="https://usepancakes.com" target="_blank" rel="noopener" class="rounded underline underline-offset-4 hover:text-paragraph">Pancakes</a>
+      <a href="https://usepancakes.com" target="_blank" rel="noopener" class="text-link">Pancakes</a>
       <span class="mx-2" aria-hidden="true">|</span>
       © {{ year }}
       <span class="mx-2" aria-hidden="true">|</span>
-      <button type="button" class="cursor-pointer rounded underline underline-offset-4 hover:text-paragraph" @click="onboarding.open()">Take the tour</button>
+      <button type="button" class="text-link" @click="onboarding.open()">Take the tour</button>
     </footer>
   </div>
 </template>

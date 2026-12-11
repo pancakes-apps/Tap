@@ -84,6 +84,16 @@ try {
   await page.click("header button[aria-haspopup=dialog]")
   await pause(800)
   await shot(page, "history.jpg", await around(page, "dialog.drawer", 0, 360))
+
+  // LLM Assisted: the panel under the link field, with the example model looked up (asks Hugging Face)
+  await page.goto(BASE, { waitUntil: "networkidle0" })
+  await pause(1500)
+  await page.click("button[aria-haspopup=dialog][aria-pressed]")
+  await page.waitForSelector("#model-name")
+  await page.click("#model-hint .chip")
+  await page.waitForSelector("input[name=quant]", { timeout: 30_000 })
+  await pause(600)
+  await shot(page, "llm.jpg", await around(page, ".float-card", 16, 560))
 } finally {
   await browser.close()
 }
