@@ -39,7 +39,7 @@ export function createLlamaRunner(): ModelRunner {
       const grammars = new Map<GbnfJsonSchema, Promise<LlamaGrammar>>()
 
       return {
-        async answer(prompt, schema) {
+        async answer(prompt, schema, signal) {
           let grammar = grammars.get(schema)
           if (!grammar) grammars.set(schema, grammar = instance.createGrammarForJsonSchema<GbnfJsonSchema>(schema))
 
@@ -47,7 +47,7 @@ export function createLlamaRunner(): ModelRunner {
           await sequence.clearHistory()
           const session = new LlamaChatSession({ contextSequence: sequence, autoDisposeSequence: false })
           try {
-            return await session.prompt(prompt, { grammar: await grammar })
+            return await session.prompt(prompt, { grammar: await grammar, signal })
           } finally {
             session.dispose({ disposeSequence: false })
           }

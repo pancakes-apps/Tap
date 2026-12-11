@@ -6,6 +6,7 @@ import { downloadModel, ModelDownloadError } from './services/model-download';
 import { lookupModel, ModelLookupError } from './services/model-lookup';
 import type { LoadedModel, ModelRunner } from './services/model-runner';
 import { createModelStore } from './services/model-store';
+import { createRunManager, type Run } from './services/run-manager';
 import { createRunRecords } from './services/run-record';
 import scrapeModule, { PageTimeoutError } from './services/scrape';
 import { UnsafeUrlError } from './services/url';
@@ -98,7 +99,46 @@ export function createModelDeps(options: Pick<ServerOptions, "modelsDir" | "hfTo
   }
 }
 
+const ANOTHER_RUN = "Tap is already reading a page with a model. Wait for it to finish or cancel it, then try again."
+const RUN_FAILED = "The model couldn't finish reading that page. Try again."
+const MODEL_TOO_BIG = "Couldn't load the model on this computer. It may need more memory than is free; try a smaller size."
+const CANCELLED = "You cancelled the run."
+
+type LlmRequest = { url: string; settings: ScrapeSettings; model: string; file: string; token?: string }
+
+/** How an LLM run ended, and the response for it. */
+type RunOutcome =
+  | { end: "done"; response: Response }
+  | { end: "cancelled"; response: Response }
+  | { end: "error"; response: Response; message: string }
+
+function cancelled(): RunOutcome {
+  return { end: "cancelled", response: Response.json({ error: CANCELLED, cancelled: true }, { status: 409 }) }
+}
+
+/** A failed run; the progress route shows the same plain message as the response. */
+async function failed(response: Response): Promise<RunOutcome> {
+  const body = await response.clone().json().catch(() => null)
+  return { end: "error", response, message: typeof body?.error === "string" ? body.error : RUN_FAILED }
+}
+
+/**
+ * Settles like `promise`, or rejects with the signal's reason as soon as it's
+ * aborted. The promise itself runs on (the scraper can't be stopped mid-page);
+ * its result is dropped.
+ */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  promise.catch(() => {})
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort))
+  })
+}
+
 export function startServer(options: ServerOptions) {
+  const runs = createRunManager()
   const modelDeps = createModelDeps(options)
   const scrape = options.scrape ?? scrapeModule
   const runRecords = createRunRecords(options.outputDir)
@@ -106,6 +146,64 @@ export function startServer(options: ServerOptions) {
     ...modelDeps,
     runner: options.runner,
     tokenConfigured: Boolean(options.hfToken),
+  }
+
+  /** One LLM run, from scrape to results. Releases the model before it returns. */
+  async function analyseRun(run: Run, request: LlmRequest): Promise<RunOutcome> {
+    const { url, settings, model, file, token } = request
+    const { signal } = run
+
+    let page
+    try {
+      page = await untilAborted(scrape(url, settings), signal)
+    } catch (err) {
+      if (signal.aborted) return cancelled()
+      return failed(scrapeFailed(err, url))
+    }
+
+    let modelPath
+    run.stage("checking-model", "Checking the model")
+    try {
+      await downloadModel(model, file, modelDeps, {
+        token,
+        signal,
+        onProgress: (p) => run.downloading(p.file, p.received, p.total),
+      })
+      modelPath = modelDeps.store.pathFor(model, file)!
+    } catch (err) {
+      if (signal.aborted) return cancelled()
+      return failed(downloadFailed(err))
+    }
+    if (signal.aborted) return cancelled()
+
+    run.stage("loading-model", "Loading the model")
+    let loaded: LoadedModel
+    try {
+      loaded = await options.runner.load(modelPath)
+    } catch (err) {
+      if (signal.aborted) return cancelled()
+      console.error(`Couldn't load ${model}/${file}:`, err)
+      return failed(Response.json({ error: MODEL_TOO_BIG }, { status: 500 }))
+    }
+
+    try {
+      if (signal.aborted) return cancelled()
+      const record = runRecords.start({ url, model, file })
+      const analysis = await analysePage(page.site_data_as_markdown, loaded, {
+        signal,
+        onSection: record.write,
+        onSectionStart: run.analysing,
+      })
+      run.stage("writing-results", "Putting the results together")
+      const result: PageAnalysis = { analysis_markdown: analysis.markdown, facts: analysis.facts }
+      return { end: "done", response: Response.json({ ...page, ...result }) }
+    } catch (err) {
+      if (signal.aborted) return cancelled()
+      console.error(`The analysis of ${url} failed:`, err)
+      return failed(Response.json({ error: RUN_FAILED }, { status: 500 }))
+    } finally {
+      await loaded.dispose().catch((err) => console.error("Couldn't release the model:", err))
+    }
   }
 
   return Bun.serve({
@@ -158,7 +256,8 @@ export function startServer(options: ServerOptions) {
       // Scrapes a page like /scrape, then has a local model read it: downloads the
       // model if needed, loads it, analyses the page and always releases the model.
       // Body: { url, settings, model, file, token? }. Returns the scrape result plus
-      // analysis_markdown and facts.
+      // analysis_markdown and facts. One run at a time; GET /llm/progress follows it
+      // and POST /llm/cancel (or closing the request) stops it.
       "/llm/scrape": {
         POST: async (req, server) => {
           // A run takes minutes: don't let the connection time out while it works.
@@ -166,7 +265,7 @@ export function startServer(options: ServerOptions) {
 
           const request = await readScrapeRequest(req)
           if (request instanceof Response) return request
-          const { url, settings, body } = request
+          const { body } = request
           const { model, file } = body
           const token = typeof body.token === "string" && body.token.trim() ? body.token.trim() : undefined
 
@@ -176,46 +275,45 @@ export function startServer(options: ServerOptions) {
           if (typeof file !== "string" || !file.trim()) {
             return Response.json({ error: "Add the model file to use in \"file\". Look the model up to see its files." }, { status: 400 })
           }
-          const repoId = model.trim()
 
-          let page
-          try {
-            page = await scrape(url, settings)
-          } catch (err) {
-            return scrapeFailed(err, url)
+          const run = runs.start()
+          if (!run) {
+            return Response.json({ error: ANOTHER_RUN }, { status: 409 })
           }
+          // A client that goes away cancels its run, like the Cancel button.
+          const onClientGone = () => void runs.cancel(run.id)
+          req.signal.addEventListener("abort", onClientGone)
 
-          let modelPath
+          let outcome: RunOutcome
           try {
-            await downloadModel(repoId, file, modelDeps, { token })
-            modelPath = modelDeps.store.pathFor(repoId, file)!
+            outcome = await analyseRun(run, { ...request, model: model.trim(), file, token })
           } catch (err) {
-            return downloadFailed(err)
-          }
-
-          let loaded: LoadedModel
-          try {
-            loaded = await options.runner.load(modelPath)
-          } catch (err) {
-            console.error(`Couldn't load ${repoId}/${file}:`, err)
-            return Response.json({
-              error: "Couldn't load the model on this computer. It may need more memory than is free; try a smaller size.",
-            }, { status: 500 })
-          }
-
-          try {
-            const record = runRecords.start({ url, model: repoId, file })
-            const analysis = await analysePage(page.site_data_as_markdown, loaded, { onSection: record.write })
-            const result: PageAnalysis = { analysis_markdown: analysis.markdown, facts: analysis.facts }
-            return Response.json({ ...page, ...result })
-          } catch (err) {
-            console.error(`The analysis of ${url} failed:`, err)
-            return Response.json({ error: "The model couldn't finish reading that page. Try again." }, { status: 500 })
+            console.error(`The LLM run for ${request.url} failed:`, err)
+            outcome = await failed(Response.json({ error: RUN_FAILED }, { status: 500 }))
           } finally {
-            await loaded.dispose().catch((err) => console.error("Couldn't release the model:", err))
+            req.signal.removeEventListener("abort", onClientGone)
           }
+
+          // The model is released by now, so the run can end.
+          if (outcome.end === "done") run.done()
+          else if (outcome.end === "cancelled") run.cancelled()
+          else run.failed(outcome.message)
+          return outcome.response
         }
-      }
+      },
+      // Where the current (or last) LLM run is: stage, detail, percent, and download or section numbers.
+      "/llm/progress": {
+        GET: () => Response.json(runs.progress()),
+      },
+      // Stops the current LLM run at whatever stage it's in and answers once it has
+      // stopped and released its model. Body (optional): { runId } to cancel only that run.
+      "/llm/cancel": {
+        POST: async (req) => {
+          const body = await req.json().catch(() => null)
+          const runId = typeof body?.runId === "string" ? body.runId : undefined
+          return Response.json({ cancelled: await runs.cancel(runId) })
+        }
+      },
     },
     // Everything else is the UI: a built file if one matches, otherwise index.html.
     async fetch(req) {

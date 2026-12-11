@@ -34,9 +34,11 @@ interface SectionAnswer {
 }
 
 export interface AnalyseOptions {
+  /** Called before the model reads each section, from 1. */
+  onSectionStart?: (section: number, sections: number) => void
   /** Called with each section's raw answer as it comes in (the run record). */
   onSection?: (section: { section: number; sections: number; raw: string | null; error?: string }) => void
-  /** Checked between sections; an aborted signal stops the run with its reason. */
+  /** Stops the run with its reason, between sections or mid-answer. */
   signal?: AbortSignal
 }
 
@@ -80,11 +82,12 @@ export async function analysePage(markdown: string, model: LoadedModel, options:
     options.signal?.throwIfAborted()
     const number = i + 1
     const heading = `## Section ${number} of ${sections.length}`
+    options.onSectionStart?.(number, sections.length)
 
     let raw: string | null = null
     let error: string | undefined
     try {
-      raw = await model.answer(sectionPrompt(text, number, sections.length, previousSummary), SECTION_SCHEMA)
+      raw = await model.answer(sectionPrompt(text, number, sections.length, previousSummary), SECTION_SCHEMA, options.signal)
     } catch (err) {
       options.signal?.throwIfAborted()
       error = err instanceof Error ? err.message : String(err)
