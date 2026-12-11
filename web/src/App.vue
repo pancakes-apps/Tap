@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue"
-import { scrape, type ScrapeResult } from "./api"
+import { cancelRun, scrape, scrapeWithAnalysis, type LlmRunChoice, type ScrapeResult } from "./api"
 import Icon from "./components/Icon.vue"
 import ScrapeForm from "./components/ScrapeForm.vue"
 import PancakeLoader from "./components/PancakeLoader.vue"
@@ -24,24 +24,40 @@ const scrapedUrl = ref("")
 const error = ref("")
 const result = ref<ScrapeResult | null>(null)
 const historyOpen = ref(false)
+/** The model reading this scrape, when LLM Assisted mode is on; null for a normal scrape. */
+const llmRun = ref<LlmRunChoice | null>(null)
 let controller: AbortController | null = null
+/** A cancelled LLM run still stopping on the server; the next scrape waits for it. */
+let stopping: Promise<void> | null = null
 const year = new Date().getFullYear()
+
+/** The model and size to use, if LLM Assisted mode is on and has both. */
+function llmChoice(): LlmRunChoice | null {
+  const { enabled, model, quantFile } = settingsStore.llm
+  if (!enabled || !model || !quantFile) return null
+  return { model, file: quantFile, token: settingsStore.hfToken.trim() || undefined }
+}
 
 async function onSubmit() {
   error.value = ""
   scrapedUrl.value = url.value
+  llmRun.value = llmChoice()
   screen.value = "loading"
   controller = new AbortController()
+  const { signal } = controller
   try {
-    result.value = await scrape(url.value, settingsStore.settings, controller.signal)
+    await stopping
+    result.value = llmRun.value
+      ? await scrapeWithAnalysis(url.value, settingsStore.settings, llmRun.value, signal)
+      : await scrape(url.value, settingsStore.settings, signal)
     history.add(scrapedUrl.value)
     screen.value = "result"
   } catch (err) {
-    if (controller.signal.aborted) return
+    if (signal.aborted) return
     error.value = err instanceof Error ? err.message : String(err)
     screen.value = "form"
   } finally {
-    controller = null
+    if (controller?.signal === signal) controller = null
   }
 }
 
@@ -51,6 +67,8 @@ function scrapeAgain(link: string) {
 }
 
 function onCancel() {
+  // An LLM run is stopped on the server too: mid-download, while loading or mid-analysis.
+  if (llmRun.value) stopping = cancelRun().finally(() => (stopping = null))
   controller?.abort()
   screen.value = "form"
 }
@@ -105,7 +123,7 @@ function onCancel() {
       <div class="w-full max-w-5xl data-[screen=form]:-mt-10 data-[screen=form]:self-start" :data-screen="screen">
         <Transition name="screen" mode="out-in">
           <ScrapeForm v-if="screen === 'form'" v-model="url" :error="error" @submit="onSubmit" />
-          <PancakeLoader v-else-if="screen === 'loading'" :url="scrapedUrl" @cancel="onCancel" />
+          <PancakeLoader v-else-if="screen === 'loading'" :url="scrapedUrl" :llm="llmRun" @cancel="onCancel" />
           <SettingsView v-else-if="screen === 'settings'" @back="screen = 'form'" />
           <ScrapeResultView v-else-if="result" :result="result" :url="scrapedUrl" @back="screen = 'form'" />
         </Transition>

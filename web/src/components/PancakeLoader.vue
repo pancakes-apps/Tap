@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue"
 import Icon from "./Icon.vue"
+import { getRunProgress, type LlmRunChoice } from "../api"
+import { shortModelName } from "../../../shared/model-lookup"
+import { FINISHED_STAGES, type RunProgress, type RunStage } from "../../../shared/run-progress"
 
-const props = defineProps<{ url: string }>()
+const props = defineProps<{
+  url: string
+  /** The model reading the page, in LLM Assisted mode; null for a normal scrape. */
+  llm?: LlmRunChoice | null
+}>()
 const emit = defineEmits<{ cancel: [] }>()
 
 const host = computed(() => {
@@ -13,13 +20,68 @@ const host = computed(() => {
   }
 })
 
-// The scraper's real steps, in order. The last one stays until the result arrives.
-const steps = ["Opening the page", "Waiting for it to finish loading", "Scraping off scripts and styles", "Turning it into Markdown"]
-const step = ref(0)
-const timer = setInterval(() => {
-  if (step.value < steps.length - 1) step.value++
-}, 2200)
-onBeforeUnmount(() => clearInterval(timer))
+// A normal scrape: the scraper's real steps, in order, on a timer. The last one stays until the result arrives.
+const scrapeSteps = ["Opening the page", "Waiting for it to finish loading", "Scraping off scripts and styles", "Turning it into Markdown"]
+const timedStep = ref(0)
+
+// LLM Assisted: the server's stages, followed through GET /llm/progress.
+const LLM_STEPS: { stages: RunStage[]; label: string }[] = [
+  { stages: ["scraping"], label: "Reading the page" },
+  { stages: ["checking-model"], label: "Checking the model" },
+  { stages: ["downloading-model"], label: "Downloading the model" },
+  { stages: ["loading-model"], label: "Loading the model" },
+  { stages: ["analysing"], label: "Reading it section by section" },
+  { stages: ["writing-results", "done"], label: "Putting the results together" },
+]
+const progress = ref<RunProgress | null>(null)
+
+let timer: ReturnType<typeof setInterval> | undefined
+let polling = true
+if (props.llm) {
+  void poll()
+} else {
+  timer = setInterval(() => {
+    if (timedStep.value < scrapeSteps.length - 1) timedStep.value++
+  }, 2200)
+}
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  polling = false
+})
+
+async function poll() {
+  while (polling) {
+    const next = await getRunProgress()
+    // Until this run has started, the server still reports the last one: skip finished stages.
+    if (next && !FINISHED_STAGES.includes(next.stage)) progress.value = next
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+}
+
+const steps = computed(() => (props.llm ? LLM_STEPS.map((s) => s.label) : scrapeSteps))
+const step = computed(() => {
+  if (!props.llm) return timedStep.value
+  const stage = progress.value?.stage ?? "scraping"
+  return Math.max(0, LLM_STEPS.findIndex((s) => s.stages.includes(stage)))
+})
+
+/** The line under the step: download bytes or the section being read, when there's one. */
+const measure = computed(() => {
+  const p = progress.value
+  if (p?.stage === "downloading-model" && p.downloadedBytes !== undefined) {
+    return p.totalBytes
+      ? `${formatBytes(p.downloadedBytes)} of ${formatBytes(p.totalBytes)} (${Math.floor((p.downloadedBytes / p.totalBytes) * 100)}%)`
+      : `${formatBytes(p.downloadedBytes)} so far`
+  }
+  if (p?.stage === "analysing" && p.section && p.sections) return `Section ${p.section} of ${p.sections}`
+  return ""
+})
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`
+  return `${Math.round(bytes / 1e3)} KB`
+}
 </script>
 
 <template>
@@ -47,10 +109,29 @@ onBeforeUnmount(() => clearInterval(timer))
       Cooking up <span class="break-all">{{ host }}</span>
     </h2>
 
+    <p v-if="llm" class="mt-1 flex items-center gap-1.5 text-sm text-paragraph/70">
+      <Icon name="sparkles" class="size-4" />
+      LLM Assisted with {{ shortModelName(llm.model) }}
+    </p>
+
     <div class="relative mt-2 h-7 w-full overflow-hidden" aria-live="polite">
       <Transition name="step" mode="out-in">
         <p :key="step" class="text-paragraph/70">{{ steps[step] }}…</p>
       </Transition>
+    </div>
+
+    <div v-if="llm" class="mt-3 w-full max-w-sm">
+      <div
+        class="progress"
+        role="progressbar"
+        aria-label="Progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="progress?.percent ?? 0"
+      >
+        <div class="progress-bar" :style="{ width: `${progress?.percent ?? 0}%` }" />
+      </div>
+      <p class="mt-2 h-5 text-sm text-paragraph/70 tabular-nums">{{ measure }}</p>
     </div>
 
     <ol class="mt-4 flex gap-2" aria-hidden="true">
