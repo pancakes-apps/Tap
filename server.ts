@@ -103,6 +103,7 @@ const ANOTHER_RUN = "Tap is already reading a page with a model. Wait for it to 
 const RUN_FAILED = "The model couldn't finish reading that page. Try again."
 const MODEL_TOO_BIG = "Couldn't load the model on this computer. It may need more memory than is free; try a smaller size."
 const CANCELLED = "You cancelled the run."
+const MODEL_IN_USE = "Tap is using this model to read a page right now. Wait for the run to finish or cancel it, then delete the model."
 
 type LlmRequest = { url: string; settings: ScrapeSettings; model: string; file: string; token?: string }
 
@@ -146,6 +147,12 @@ export function startServer(options: ServerOptions) {
     ...modelDeps,
     runner: options.runner,
     tokenConfigured: Boolean(options.hfToken),
+  }
+
+  /** GET /llm/models' answer: the models on disk and the bytes they take together. */
+  function modelList() {
+    const models = modelDeps.store.list()
+    return { models, totalBytes: models.reduce((sum, m) => sum + m.size, 0) }
   }
 
   /** One LLM run, from scrape to results. Releases the model before it returns. */
@@ -237,9 +244,26 @@ export function startServer(options: ServerOptions) {
           }
         }
       },
-      // Models downloaded before, newest first (the model picker's "Your models" and name suggestions).
+      // Models downloaded before, newest first, with their size on disk and the total
+      // (the model picker's "Your models" and name suggestions, and Settings' Models card).
+      // DELETE with { model, file } deletes one and answers with the list as it is then.
       "/llm/models": {
-        GET: () => Response.json({ models: modelDeps.store.list() }),
+        GET: () => Response.json(modelList()),
+        DELETE: async (req) => {
+          const body = await req.json().catch(() => null)
+          const model = typeof body?.model === "string" ? body.model.trim() : ""
+          const file = typeof body?.file === "string" ? body.file : ""
+          if (!model || !file) {
+            return Response.json({ error: "Send a JSON body with the \"model\" and \"file\" to delete." }, { status: 400 })
+          }
+          if (runs.isUsing(model, file)) {
+            return Response.json({ error: MODEL_IN_USE }, { status: 409 })
+          }
+          if (!modelDeps.store.remove(model, file)) {
+            return Response.json({ error: `Tap doesn't have ${file} of ${model}, so there's nothing to delete.` }, { status: 404 })
+          }
+          return Response.json({ deleted: { model, file }, ...modelList() })
+        },
       },
       "/scrape": {
         POST: async (req) => {
@@ -276,7 +300,7 @@ export function startServer(options: ServerOptions) {
             return Response.json({ error: "Add the model file to use in \"file\". Look the model up to see its files." }, { status: 400 })
           }
 
-          const run = runs.start()
+          const run = runs.start({ model: model.trim(), file })
           if (!run) {
             return Response.json({ error: ANOTHER_RUN }, { status: 409 })
           }

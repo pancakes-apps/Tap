@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { InstalledModel } from "../shared/model-lookup"
 import { isRepoId } from "./huggingface"
@@ -59,15 +59,46 @@ export function createModelStore(dir: string) {
       writeRegistry([added, ...others])
       return added
     },
-    /** Models downloaded before whose file is still here, newest first. */
+    /** Models downloaded before whose file is still here, newest first, with their size on disk now. */
     list(): InstalledModel[] {
       return readRegistry()
-        .filter((m) => {
-          const full = pathFor(m.model, m.file)
-          return full !== null && existsSync(full)
+        .flatMap((m) => {
+          const size = sizeOnDisk(pathFor(m.model, m.file))
+          return size === null ? [] : [{ ...m, size }]
         })
         .sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt))
     },
+    /**
+     * Deletes a model file the registry knows, its registry entry, and its repo's
+     * folder once that is empty. Returns false (and touches nothing) for a file the
+     * registry doesn't list, so only files Tap downloaded can ever be deleted.
+     */
+    remove(repoId: string, file: string): boolean {
+      const full = pathFor(repoId, file)
+      const models = readRegistry()
+      const known = (m: InstalledModel) => m.model === repoId && m.file === file
+      if (!full || !models.some(known)) return false
+
+      rmSync(full, { force: true })
+      writeRegistry(models.filter((m) => !known(m)))
+      // Folders the file sat in, up to the store's root, that are now empty.
+      for (let dir = path.dirname(full); dir.startsWith(root + path.sep); dir = path.dirname(dir)) {
+        if (!existsSync(dir) || readdirSync(dir).length) break
+        rmdirSync(dir)
+      }
+      return true
+    },
+  }
+}
+
+/** The file's size in bytes, or null if it isn't there. */
+function sizeOnDisk(full: string | null): number | null {
+  if (!full) return null
+  try {
+    const stats = statSync(full)
+    return stats.isFile() ? stats.size : null
+  } catch {
+    return null
   }
 }
 

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue"
+import { nextTick, onMounted, ref, watch } from "vue"
 import { storeToRefs } from "pinia"
 import Icon from "./Icon.vue"
-import { getServerStatus, type ServerStatus } from "../api"
+import { deleteModel, getModels, getServerStatus, type ModelList, type ServerStatus } from "../api"
+import { formatBytes, quantLabel } from "../format"
+import { shortModelName, type InstalledModel } from "../../../shared/model-lookup"
 import { useSettingsStore } from "../stores/settings"
 import {
   BULLET_MARKERS,
@@ -23,6 +25,55 @@ const status = ref<ServerStatus | null>(null)
 onMounted(async () => {
   status.value = await getServerStatus()
 })
+
+// Models downloaded for LLM Assisted, from GET /llm/models. Undefined while loading, null if the server didn't answer.
+const modelList = ref<ModelList | null>()
+onMounted(async () => {
+  modelList.value = await getModels()
+})
+
+const keyOf = (m: InstalledModel) => `${m.model}/${m.file}`
+const modelName = (m: InstalledModel) => `${shortModelName(m.model)} ${quantLabel(m)}`
+
+// Deleting takes two clicks: Delete opens a confirm step in the model's row.
+const confirming = ref<string | null>(null)
+const deleting = ref<string | null>(null)
+const deleteError = ref<{ key: string; message: string } | null>(null)
+
+async function askToDelete(m: InstalledModel) {
+  confirming.value = keyOf(m)
+  deleteError.value = null
+  await nextTick()
+  document.getElementById(`keep-${keyOf(m)}`)?.focus()
+}
+
+async function keep(m: InstalledModel) {
+  confirming.value = null
+  await nextTick()
+  document.getElementById(`delete-${keyOf(m)}`)?.focus()
+}
+
+async function confirmDelete(m: InstalledModel) {
+  const key = keyOf(m)
+  const index = modelList.value?.models.findIndex((x) => keyOf(x) === key) ?? 0
+  deleting.value = key
+  try {
+    const list = await deleteModel(m.model, m.file)
+    modelList.value = list
+    confirming.value = null
+    // Its row is gone: keep focus in the card, on the next model or the card's title.
+    const next = list.models[index] ?? list.models[index - 1]
+    await nextTick()
+    document.getElementById(next ? `delete-${keyOf(next)}` : "models-title")?.focus()
+  } catch (err) {
+    deleteError.value = { key, message: (err as Error).message }
+    confirming.value = null
+    await nextTick()
+    document.getElementById(`delete-${key}`)?.focus()
+  } finally {
+    deleting.value = null
+  }
+}
 
 const store = useSettingsStore()
 const { settings, isDefault } = storeToRefs(store)
@@ -314,6 +365,73 @@ function reset() {
             Running on Linux and Docker
           </a>
         </div>
+      </section>
+
+      <!-- models: files on this computer, read from the server -->
+      <section class="card" aria-labelledby="models-title">
+        <h3 id="models-title" class="card-title" tabindex="-1">Models</h3>
+        <p class="hint">
+          The models LLM Assisted downloaded. They stay on this computer, in the <code class="font-semibold">models</code> folder in Tap's folder,
+          so the next run doesn't download them again.
+        </p>
+
+        <p v-if="modelList === undefined" class="hint mt-4">Looking for your models...</p>
+        <p v-else-if="modelList === null" class="field-error mt-4">
+          Couldn't get your models from Tap's server. Check that it's running, then open Settings again.
+        </p>
+
+        <template v-else-if="modelList.models.length">
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="stat"><b>{{ modelList.models.length }}</b> {{ modelList.models.length === 1 ? "model" : "models" }}</span>
+            <span class="stat"><b>{{ formatBytes(modelList.totalBytes) }}</b> in all</span>
+          </div>
+
+          <ul class="row-list mt-3" aria-label="Downloaded models">
+            <li v-for="m in modelList.models" :key="keyOf(m)" class="py-3">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div class="min-w-0 flex-1">
+                  <p class="font-semibold">{{ shortModelName(m.model) }}</p>
+                  <p class="hint truncate" :title="`${m.model}/${m.file}`">{{ quantLabel(m) }} · {{ formatBytes(m.size) }} · {{ m.model }}</p>
+                </div>
+
+                <button
+                  v-if="confirming !== keyOf(m)"
+                  :id="`delete-${keyOf(m)}`"
+                  type="button"
+                  class="btn-secondary btn-sm shrink-0"
+                  :aria-label="`Delete ${modelName(m)}`"
+                  @click="askToDelete(m)"
+                >
+                  <Icon name="trash" />
+                  Delete
+                </button>
+              </div>
+
+              <div v-if="confirming === keyOf(m)" class="notice mt-3" role="group" :aria-label="`Delete ${modelName(m)}?`">
+                <p>
+                  Delete {{ modelName(m) }} and free {{ formatBytes(m.size) }}?
+                  To use it again, LLM Assisted downloads it again.
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-sm" :disabled="deleting === keyOf(m)" @click="confirmDelete(m)">
+                    <Icon name="trash" />
+                    {{ deleting === keyOf(m) ? "Deleting..." : "Delete it" }}
+                  </button>
+                  <button :id="`keep-${keyOf(m)}`" type="button" class="btn-secondary btn-sm" :disabled="deleting === keyOf(m)" @click="keep(m)">
+                    Keep it
+                  </button>
+                </div>
+              </div>
+
+              <p v-if="deleteError?.key === keyOf(m)" class="field-error mt-2" role="alert">{{ deleteError.message }}</p>
+            </li>
+          </ul>
+        </template>
+
+        <p v-else class="mt-4 flex items-center gap-3 text-paragraph/70">
+          <Icon name="sparkles" class="size-5 shrink-0" />
+          No models yet. They show up here after your first LLM Assisted run.
+        </p>
       </section>
     </div>
   </section>

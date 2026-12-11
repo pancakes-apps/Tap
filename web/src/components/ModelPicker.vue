@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue"
 import { storeToRefs } from "pinia"
 import Icon from "./Icon.vue"
 import { listModels, lookupModel } from "../api"
+import { formatBytes, quantLabel } from "../format"
 import { useSettingsStore } from "../stores/settings"
 import {
   EXAMPLE_MODEL,
@@ -11,7 +12,6 @@ import {
   type Fit,
   type InstalledModel,
   type ModelLookup,
-  type RatedQuant,
 } from "../../../shared/model-lookup"
 
 // The LLM Assisted panel: pick a model and a size, then "Use this model" makes it the active one.
@@ -174,19 +174,12 @@ const fitPills: Record<Fit, { label: string; tone: string }> = {
   unknown: { label: "Size unknown", tone: "pill-muted" },
 }
 
-const gb = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-function formatBytes(bytes: number): string {
-  return bytes >= 1e9 ? `${gb.format(bytes / 1e9)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`
-}
-
 const GPU_NAMES: Record<string, string> = { metal: "Apple GPU (Metal)", cuda: "NVIDIA GPU (CUDA)", vulkan: "GPU (Vulkan)" }
 function describeDevice(d: DeviceMemory): string {
   const ram = `${formatBytes(d.ramFree)} of memory free`
   if (!d.gpu) return `No GPU found, ${ram}.`
   return `${GPU_NAMES[d.gpu] ?? `GPU (${d.gpu})`} with ${formatBytes(d.vramFree)} free, ${ram}.`
 }
-
-const quantLabel = (q: Pick<RatedQuant, "quant" | "file">) => (q.quant === "UNKNOWN" ? q.file : q.quant)
 </script>
 
 <template>
