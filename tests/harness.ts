@@ -40,6 +40,8 @@ export function fakeFileBytes(file: string): Uint8Array<ArrayBuffer> {
 export const devices = {
   gpu: (vramFree: number, ramFree = 16 * GB): DeviceMemory => ({ gpu: "metal", vramFree, ramFree }),
   cpuOnly: (ramFree: number): DeviceMemory => ({ gpu: false, vramFree: 0, ramFree }),
+  /** node-llama-cpp couldn't start here, so no model can run, whatever memory is free. */
+  noRuntime: (ramFree = 16 * GB): DeviceMemory => ({ gpu: false, vramFree: 0, ramFree, cannotRunModels: true }),
 }
 
 export interface FakeHuggingFace {

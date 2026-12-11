@@ -104,6 +104,7 @@ const ANOTHER_RUN = "Tap is already reading a page with a model. Wait for it to 
 const RUN_FAILED = "The model couldn't finish reading that page. Try again."
 const MODEL_TOO_BIG = "Couldn't load the model on this computer. It may need more memory than is free; try a smaller size."
 const CANCELLED = "You cancelled the run."
+const NO_RUNTIME = "Tap can't run models on this computer. Normal scraping still works; turn LLM Assisted off to use it."
 const MODEL_IN_USE = "Tap is using this model to read a page right now. Wait for the run to finish or cancel it, then delete the model."
 
 /** The plain error for fields no grammar could be built for. */
@@ -326,6 +327,11 @@ export function startServer(options: ServerOptions) {
           } catch (err) {
             if (err instanceof LlmSettingsError) return Response.json({ error: err.message }, { status: 400 })
             throw err
+          }
+
+          // Say so now rather than after a download the machine can't use.
+          if ((await options.runner.deviceMemory()).cannotRunModels) {
+            return Response.json({ error: NO_RUNTIME }, { status: 503 })
           }
 
           const run = runs.start({ model: model.trim(), file })

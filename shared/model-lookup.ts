@@ -9,6 +9,8 @@ export interface DeviceMemory {
   vramFree: number
   /** Bytes. */
   ramFree: number
+  /** Set when node-llama-cpp couldn't start on this machine, so no model can run here. */
+  cannotRunModels?: true
 }
 
 /** Where a model file can run: on the GPU, on the CPU only (slower), on neither, or unknown (no size). */

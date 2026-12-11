@@ -18,10 +18,10 @@ export function createLlamaRunner(): ModelRunner {
         const [vram, ram] = await Promise.all([instance.getVramState(), instance.getRamState()])
         return { gpu: instance.gpu, vramFree: vram.free, ramFree: ram.free }
       } catch (err) {
-        // node-llama-cpp couldn't start here: say there's no GPU and fall back to
-        // the OS's figure, so the lookup still answers.
-        console.error("node-llama-cpp couldn't read this machine's memory:", err)
-        return { gpu: false, vramFree: 0, ramFree: os.freemem() }
+        // node-llama-cpp couldn't start here, so no model can run: say so, and
+        // give the OS's figure, so the lookup still answers.
+        console.error("node-llama-cpp couldn't start on this machine, so it can't run models:", err)
+        return { gpu: false, vramFree: 0, ramFree: os.freemem(), cannotRunModels: true }
       }
     },
 

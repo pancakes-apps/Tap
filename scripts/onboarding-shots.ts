@@ -19,21 +19,22 @@ async function shot(page: Page, file: string, clip?: { x: number; y: number; wid
 
 /**
  * The box around `selector` (or its parent, `up` levels higher), grown by `pad`
- * pixels and kept inside the viewport.
+ * pixels and kept inside the viewport. In page coordinates, which is what
+ * `screenshot({ clip })` takes, so it's right however far the page is scrolled.
  */
 async function around(page: Page, selector: string, pad: number, maxHeight = Infinity, up = 0) {
   const box = await page.$eval(selector, (el, up) => {
     let target: Element = el
     for (let i = 0; i < up && target.parentElement; i++) target = target.parentElement
     const r = target.getBoundingClientRect()
-    return { x: r.x, y: r.y, width: r.width, height: r.height }
+    return { x: r.x, y: r.y, width: r.width, height: r.height, scrollX, scrollY }
   }, up)
   const view = page.viewport()!
   const x = Math.max(0, box.x - pad)
   const y = Math.max(0, box.y - pad)
   return {
-    x,
-    y,
+    x: x + box.scrollX,
+    y: y + box.scrollY,
     width: Math.min(view.width - x, box.width + pad * 2),
     height: Math.min(view.height - y, box.height + pad * 2, maxHeight),
   }
@@ -76,7 +77,7 @@ try {
   // settings
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.click("header button[aria-pressed]")
-  await page.waitForFunction(() => document.querySelector("main h2")?.textContent?.includes("Scraper settings"))
+  await page.waitForFunction(() => document.querySelector("main h2")?.textContent?.includes("Settings"))
   await pause(800)
   await shot(page, "settings.jpg", await around(page, "main section", 16, 560))
 
@@ -85,15 +86,54 @@ try {
   await pause(800)
   await shot(page, "history.jpg", await around(page, "dialog.drawer", 0, 360))
 
-  // LLM Assisted: the panel under the link field, with the example model looked up (asks Hugging Face)
+  // LLM Assisted: the panel under the link field, with the example model looked up (asks Hugging Face).
+  // Shown as a new user sees it: no models downloaded yet, whatever this machine has.
+  await page.setRequestInterception(true)
+  page.on("request", async (req) => {
+    const url = new URL(req.url())
+    if (url.pathname === "/llm/models" && req.method() === "GET") {
+      return req.respond({ contentType: "application/json", body: JSON.stringify({ models: [], totalBytes: 0 }) })
+    }
+    if (url.pathname === "/llm/model-info") {
+      const found = await (await fetch(url)).json()
+      for (const q of found.quants ?? []) q.downloaded = false
+      return req.respond({ contentType: "application/json", body: JSON.stringify(found) })
+    }
+    return req.continue()
+  })
   await page.goto(BASE, { waitUntil: "networkidle0" })
   await pause(1500)
   await page.click("button[aria-haspopup=dialog][aria-pressed]")
   await page.waitForSelector("#model-name")
   await page.click("#model-hint .chip")
   await page.waitForSelector("input[name=quant]", { timeout: 30_000 })
+  // the panel hangs low under the band: bring it into the window first
+  await page.$eval(".float-card", (el) => el.scrollIntoView({ block: "start" }))
+  await page.evaluate(() => window.scrollBy(0, -16))
   await pause(600)
-  await shot(page, "llm.jpg", await around(page, ".float-card", 16, 560))
+  await shot(page, "llm.jpg", await around(page, ".float-card", 16, 440))
+
+  // Your fields: Settings, LLM Assisted, with a few fields set up
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("tap:settings") ?? "{}")
+    saved.llmSettings = {
+      fields: [
+        { key: "price", description: "The price of one stack, in euros", type: "number" },
+        { key: "opening_hours", description: "When the café is open", type: "text" },
+        { key: "vegan", description: "Whether there's a vegan option", type: "yes-no" },
+        { key: "toppings", description: "Each topping on the menu", type: "list" },
+      ],
+    }
+    localStorage.setItem("tap:settings", JSON.stringify(saved))
+  })
+  await page.goto(BASE, { waitUntil: "networkidle0" })
+  await page.click("header button[aria-pressed]")
+  await page.waitForSelector("#part-llm")
+  await page.click("#part-llm")
+  await page.$eval("section[aria-labelledby=fields-title]", (el) => el.scrollIntoView({ block: "start" }))
+  await page.evaluate(() => window.scrollBy(0, -16))
+  await pause(800)
+  await shot(page, "fields.jpg", await around(page, "section[aria-labelledby=fields-title]", 16, 560))
 } finally {
   await browser.close()
 }

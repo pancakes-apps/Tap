@@ -42,21 +42,12 @@ const steps: Step[] = [
     ],
   },
   {
-    title: "Let a local model read it",
-    image: { src: "/onboarding/llm.jpg", alt: "The LLM Assisted panel under the link field, with a model and its sizes", kind: "card" },
-    points: [
-      "Press the sparkles button next to Scrape and pick a model from Hugging Face. Tap suggests a size that fits this computer.",
-      "Tap downloads the model you pick (often a few GB, once) and runs it on this computer. It uses disk space and memory, and reading a long page can take a few minutes.",
-      "Use this model turns it on: the sparkles button turns dark and the model's name shows under the field. Turn it off at the top of the same panel.",
-    ],
-  },
-  {
     title: "Scrape it your way",
-    image: { src: "/onboarding/settings.jpg", alt: "The scraper settings, with options for when a page counts as loaded", kind: "card" },
+    image: { src: "/onboarding/settings.jpg", alt: "Settings, with the Scraping and LLM Assisted switch and options for when a page counts as loaded", kind: "card" },
     points: [
-      "Open Settings at the top to choose when a page counts as loaded, which tags to strip and how the Markdown looks.",
-      "Changes are saved as you make them. A dot on Settings means you've changed something.",
-      "Reset to defaults puts everything back.",
+      "Open Settings at the top. Scraping chooses when a page has loaded, which tags to strip and how the Markdown looks.",
+      "LLM Assisted tunes how the model runs and what it gives back.",
+      "Changes save as you go, and each part has its own reset.",
     ],
   },
   {
@@ -69,10 +60,28 @@ const steps: Step[] = [
     ],
   },
   {
+    title: "Let a local model read it",
+    image: { src: "/onboarding/llm.jpg", alt: "The LLM Assisted panel under the link field, with a model and its sizes", kind: "card" },
+    points: [
+      "Optional, and off until you pick a model: press the sparkles button by Scrape and choose one from Hugging Face.",
+      "It downloads once (often a few GB) and runs on this computer. Long pages can take a few minutes.",
+      "Results then get Analysis and Facts tabs, with a summary, key points and what the page states.",
+    ],
+  },
+  {
+    title: "Ask for exactly what you need",
+    image: { src: "/onboarding/fields.jpg", alt: "Your fields in Settings: price, opening hours, vegan and toppings, each with a type", kind: "card" },
+    points: [
+      "In Settings, under LLM Assisted, add a field: a key like price, what to look for and a type.",
+      "The model fills it in for every page, or leaves it empty when the page doesn't say.",
+      "Copy or download them as JSON or CSV from the Your fields tab.",
+    ],
+  },
+  {
     title: "Your data stays with you",
     icon: "shield",
     points: [
-      "Tap runs on your own machine. Your settings and your list of links are saved only in this browser, on this device. Nothing syncs between devices.",
+      "Tap runs on your own machine, and so do its models: no page goes to an AI service. Your settings and your list of links are saved only in this browser, on this device.",
       "Tap never opens local or private addresses, like your router or localhost, even when a page tries to redirect there.",
       "Every page opens in Chrome's sandbox, a locked box that keeps it away from your files. It's always on, unless you turn it off in Tap's config.",
     ],

@@ -81,25 +81,11 @@ const drips = [
 ]
 
 const facts: { icon: IconName; title: string; text: string }[] = [
-  {
-    icon: "monitor",
-    title: "Runs on your own machine",
-    text: "Tap opens pages in a browser on your computer, so what you scrape never passes through anyone else's server.",
-  },
-  {
-    icon: "shield",
-    title: "Never opens local or private addresses",
-    text: "Links to localhost, your router or your home network are turned away, even when a page tries to redirect there.",
-  },
-  {
-    icon: "lock",
-    title: "Every page opens in a sandbox",
-    text: "Chrome keeps each page in a locked box, so even a page that breaks the browser can't reach your files.",
-  },
+  // what you do with it
   {
     icon: "file",
-    title: "Copy it or save it as a .md file",
-    text: "Copy the Markdown or HTML in one click, or download it, ready for your notes, docs or an AI prompt.",
+    title: "Copy it or save it",
+    text: "Copy the Markdown or HTML in one click, or download it, ready for your notes, docs or an AI prompt. Model results save as Markdown, JSON or CSV.",
   },
   {
     icon: "settings",
@@ -110,6 +96,38 @@ const facts: { icon: IconName; title: string; text: string }[] = [
     icon: "history",
     title: "Pick up where you left off",
     text: "Your last 20 links wait in History, ready to scrape again. Only the links are saved, never the pages.",
+  },
+  // the optional extra
+  {
+    icon: "sparkles",
+    title: "Let a local model read it",
+    text: "A model from Hugging Face reads the page for you: a summary, key points and the facts it found. No AI service, no API key, and off until you turn it on.",
+  },
+  {
+    icon: "braces",
+    title: "Ask for exactly what you need",
+    text: "Add your own fields, like a price or opening hours, and get them back as JSON or CSV. A field the page doesn't have stays empty, never made up.",
+  },
+  {
+    icon: "download",
+    title: "Knows what your computer can run",
+    text: "A model is often a few GB, downloaded once. Tap shows which sizes fit your GPU or memory before you download, and Settings shows what's on your disk.",
+  },
+  // why you can trust it
+  {
+    icon: "monitor",
+    title: "Runs on your own machine",
+    text: "Tap opens pages in a browser on your computer, and its models run here too, so what you scrape never passes through anyone else's server.",
+  },
+  {
+    icon: "shield",
+    title: "Never opens local or private addresses",
+    text: "Links to localhost, your router or your home network are turned away, even when a page tries to redirect there.",
+  },
+  {
+    icon: "lock",
+    title: "Every page opens in a sandbox",
+    text: "Chrome keeps each page in a locked box, so even a page that breaks the browser can't reach your files.",
   },
 ]
 </script>
@@ -122,6 +140,7 @@ const facts: { icon: IconName; title: string; text: string }[] = [
           <h2 class="display text-4xl sm:text-6xl">Pour in a link.<br>Get clean Markdown.</h2>
           <p class="mt-4 max-w-lg text-lg text-paragraph/80">
             Tap reads the page, scrapes off the scripts, styles and clutter, and hands back the text.
+            Want more? Press the sparkles button <Icon name="sparkles" class="inline-block size-5 align-[-0.2em]" /> and a model on your computer reads it for you.
           </p>
 
           <div class="relative mt-8 max-w-2xl">

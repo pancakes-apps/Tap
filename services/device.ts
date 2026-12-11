@@ -6,6 +6,7 @@ export type { DeviceMemory, Fit }
 export const RUNTIME_OVERHEAD_BYTES = 1.5e9
 
 export function estimateFit(size: number | undefined, device: DeviceMemory): Fit {
+  if (device.cannotRunModels) return "too-big"
   if (!size) return "unknown"
   const needed = size + RUNTIME_OVERHEAD_BYTES
   if (device.gpu && needed <= device.vramFree) return "gpu"
