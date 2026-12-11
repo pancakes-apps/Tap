@@ -17,7 +17,7 @@ import {
 // The LLM Assisted panel: pick a model and a size, then "Use this model" makes it the active one.
 // Nothing changes the active model (settings.llm) until then.
 
-const emit = defineEmits<{ hide: []; use: []; off: [] }>()
+const emit = defineEmits<{ hide: []; use: []; off: []; settings: [] }>()
 
 const TOKENS_URL = "https://huggingface.co/settings/tokens"
 
@@ -228,6 +228,9 @@ function describeDevice(d: DeviceMemory): string {
         <p class="hint">Pick the model that reads the page.</p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
+        <button type="button" class="btn-secondary btn-sm" aria-label="LLM settings" title="LLM settings" @click="emit('settings')">
+          <Icon name="settings" />
+        </button>
         <button v-if="llm.enabled" type="button" class="btn-secondary btn-sm" @click="emit('off')">
           Turn off
         </button>

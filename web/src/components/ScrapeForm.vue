@@ -7,7 +7,7 @@ import { useSettingsStore } from "../stores/settings"
 import { shortModelName } from "../../../shared/model-lookup"
 
 defineProps<{ error: string }>()
-const emit = defineEmits<{ submit: [] }>()
+const emit = defineEmits<{ submit: []; settings: [] }>()
 const url = defineModel<string>({ required: true })
 
 const settings = useSettingsStore()
@@ -181,7 +181,7 @@ const facts: { icon: IconName; title: string; text: string }[] = [
               ref="panel"
               class="absolute top-full left-0 z-20 mt-3 w-[min(46rem,calc(100vw-2.5rem))] origin-top sm:w-[min(46rem,calc(100vw-4rem))]"
             >
-              <ModelPicker @hide="hidePanel" @use="hidePanel" @off="turnOff" />
+              <ModelPicker @hide="hidePanel" @use="hidePanel" @off="turnOff" @settings="hidePanel(false); emit('settings')" />
             </div>
           </Transition>
           </div>

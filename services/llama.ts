@@ -1,6 +1,6 @@
 import os from "node:os"
 import { getLlama, LlamaChatSession, type GbnfJsonSchema, type Llama, type LlamaGrammar } from "node-llama-cpp"
-import type { ModelRunner } from "./model-runner"
+import { GrammarError, type ModelRunner } from "./model-runner"
 
 /** The real model runner, backed by node-llama-cpp. Only index.ts imports this. */
 export function createLlamaRunner(): ModelRunner {
@@ -25,12 +25,12 @@ export function createLlamaRunner(): ModelRunner {
       }
     },
 
-    async load(modelPath) {
+    async load(modelPath, options = {}) {
       const instance = await getInstance()
-      const model = await instance.loadModel({ modelPath })
+      const model = await instance.loadModel({ modelPath, gpuLayers: options.cpuOnly ? 0 : undefined })
       let context
       try {
-        context = await model.createContext()
+        context = await model.createContext({ contextSize: options.contextSize })
       } catch (err) {
         await model.dispose()
         throw err
@@ -39,15 +39,21 @@ export function createLlamaRunner(): ModelRunner {
       const grammars = new Map<GbnfJsonSchema, Promise<LlamaGrammar>>()
 
       return {
-        async answer(prompt, schema, signal) {
+        async answer(prompt, schema, { signal, temperature, maxTokens } = {}) {
           let grammar = grammars.get(schema)
-          if (!grammar) grammars.set(schema, grammar = instance.createGrammarForJsonSchema<GbnfJsonSchema>(schema))
+          if (!grammar) {
+            grammar = Promise.resolve()
+              .then(() => instance.createGrammarForJsonSchema<GbnfJsonSchema>(schema))
+              .catch((err) => { throw new GrammarError(err instanceof Error ? err.message : String(err), { cause: err }) })
+            grammars.set(schema, grammar)
+          }
+          const ready = await grammar
 
           // A fresh chat on a cleared sequence: nothing from the last prompt is carried over.
           await sequence.clearHistory()
           const session = new LlamaChatSession({ contextSequence: sequence, autoDisposeSequence: false })
           try {
-            return await session.prompt(prompt, { grammar: await grammar, signal })
+            return await session.prompt(prompt, { grammar: ready, signal, temperature, maxTokens })
           } finally {
             session.dispose({ disposeSequence: false })
           }

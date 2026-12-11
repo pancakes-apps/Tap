@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { ref, toRaw } from "vue"
 import { cancelRun, scrape, scrapeWithAnalysis, type LlmRunChoice, type ScrapeResult } from "./api"
 import Icon from "./components/Icon.vue"
 import ScrapeForm from "./components/ScrapeForm.vue"
@@ -19,6 +19,18 @@ const history = useHistoryStore()
 const onboarding = useOnboardingStore()
 
 const screen = ref<Screen>("form")
+/** The part Settings opens on: the LLM Assisted panel's settings button opens it on LLM Assisted. */
+const settingsPart = ref<"scraping" | "llm">("scraping")
+
+function toggleSettings() {
+  settingsPart.value = "scraping"
+  screen.value = screen.value === "settings" ? "form" : "settings"
+}
+
+function openLlmSettings() {
+  settingsPart.value = "llm"
+  screen.value = "settings"
+}
 const url = ref("")
 const scrapedUrl = ref("")
 const error = ref("")
@@ -35,7 +47,12 @@ const year = new Date().getFullYear()
 function llmChoice(): LlmRunChoice | null {
   const { enabled, model, quantFile } = settingsStore.llm
   if (!enabled || !model || !quantFile) return null
-  return { model, file: quantFile, token: settingsStore.hfToken.trim() || undefined }
+  return {
+    model,
+    file: quantFile,
+    token: settingsStore.hfToken.trim() || undefined,
+    llmSettings: structuredClone(toRaw(settingsStore.llmSettings)),
+  }
 }
 
 async function onSubmit() {
@@ -91,7 +108,7 @@ function onCancel() {
           type="button"
           class="btn-secondary btn-sm"
           :aria-pressed="screen === 'settings'"
-          @click="screen = screen === 'settings' ? 'form' : 'settings'"
+          @click="toggleSettings"
         >
           <Icon name="settings" />
           Settings
@@ -122,9 +139,9 @@ function onCancel() {
       <!-- the start screen hangs from the top; the others sit in the middle -->
       <div class="w-full max-w-5xl data-[screen=form]:-mt-10 data-[screen=form]:self-start" :data-screen="screen">
         <Transition name="screen" mode="out-in">
-          <ScrapeForm v-if="screen === 'form'" v-model="url" :error="error" @submit="onSubmit" />
+          <ScrapeForm v-if="screen === 'form'" v-model="url" :error="error" @submit="onSubmit" @settings="openLlmSettings" />
           <PancakeLoader v-else-if="screen === 'loading'" :url="scrapedUrl" :llm="llmRun" @cancel="onCancel" />
-          <SettingsView v-else-if="screen === 'settings'" @back="screen = 'form'" />
+          <SettingsView v-else-if="screen === 'settings'" :initial-part="settingsPart" @back="screen = 'form'" />
           <ScrapeResultView v-else-if="result" :result="result" :url="scrapedUrl" @back="screen = 'form'" />
         </Transition>
       </div>
