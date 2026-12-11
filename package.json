@@ -2,6 +2,7 @@
   "name": "tap",
   "module": "index.ts",
   "dependencies": {
+    "node-llama-cpp": "^3.22.4",
     "pinia": "^4.1.0",
     "pinia-plugin-persistedstate": "^4.7.1",
     "puppeteer": "^24.38.0",
@@ -24,7 +25,8 @@
     "build": "bun --bun vite build",
     "start": "bun run build && bun index.ts",
     "typecheck": "tsc --noEmit -p . && vue-tsc --noEmit -p web",
-    "shots": "bun scripts/onboarding-shots.ts"
+    "shots": "bun scripts/onboarding-shots.ts",
+    "test": "bun test"
   },
   "type": "module",
   "peerDependencies": {

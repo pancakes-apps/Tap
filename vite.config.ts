@@ -20,6 +20,7 @@ export default defineConfig({
     proxy: {
       "/scrape": `http://localhost:${apiPort}`,
       "/status": `http://localhost:${apiPort}`,
+      "/llm": `http://localhost:${apiPort}`,
     },
   },
 })
