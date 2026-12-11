@@ -35,3 +35,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # downloaded LLM models and their registry (LLM Assisted mode)
 /models/
+
+# records of LLM runs (raw model answers per section)
+/output/

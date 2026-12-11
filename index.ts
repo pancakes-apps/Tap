@@ -7,6 +7,7 @@ const server = startServer({
   port: Number(Bun.env.PORT ?? 3000),
   runner: createLlamaRunner(),
   modelsDir: path.join(import.meta.dir, 'models'),
+  outputDir: path.join(import.meta.dir, "output"),
   hfToken: Bun.env.HF_TOKEN?.trim() || undefined,
 })
 
