@@ -55,6 +55,16 @@ To keep it that way, put `TAP_NO_SANDBOX=1` in a `.env` file in Tap's folder ins
 
 Only do this where you'd trust the pages you scrape, or inside a container that keeps Tap away from the rest of the machine. Tap prints a warning at startup while it's set.
 
+### If Chrome won't start
+
+`bun install` downloads the Chrome that Tap scrapes with. If that download was cut short, Tap says it "couldn't start its browser" and the server log says why. Delete Puppeteer's download folder (`~/.cache/puppeteer`), then download Chrome again:
+
+```bash
+bunx puppeteer browsers install chrome
+```
+
+If you have Node installed, it needs to be version 22.12 or newer: Puppeteer's install step runs on it.
+
 ### Project layout
 
 ```text

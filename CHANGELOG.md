@@ -17,12 +17,16 @@ All notable changes to Tap. Versions follow [Semantic Versioning](https://semver
 - Scraper settings, saved in the browser.
 - A history panel with recently scraped links.
 - A first-run onboarding tour.
-- Tests: 99, with `bun test`.
+- Tests: 101, with `bun test`.
 
 ### Changed
 - Chrome's sandbox stays on. `TAP_NO_SANDBOX=1` is the only way to turn it off (see "Running on Linux and Docker").
 - The scraper checks URLs and proxies requests more safely (`pancakes-apps/Tap#8`).
 - The button is now "Scrape" (was "Scrape page").
+- Puppeteer 26, with a newer Chrome. If you have Node installed, it needs to be 22.12 or newer.
+
+### Fixed
+- When Chrome can't start, Tap says so instead of blaming the link.
 
 ### Thanks
 - R0TPT2, whose PRs `pancakes-apps/Tap#3` and `pancakes-apps/Tap#4` started LLM Assisted mode.
