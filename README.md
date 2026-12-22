@@ -3,6 +3,7 @@
   <h1>Tap</h1>
   <p>A simple web scraper that taps into any site and extracts the data you need.</p>
   <p>Built with <a href="https://bun.sh">Bun</a> · <a href="https://pptr.dev">Puppeteer</a> · <a href="https://github.com/mixmark-io/turndown">Turndown</a></p>
+  <p><a href="CHANGELOG.md">What's new in 0.2.0</a></p>
 </div>
 
 ---
