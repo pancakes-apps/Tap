@@ -2,7 +2,7 @@
 
 All notable changes to Tap. Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.2.0 (unreleased)
+## 0.2.0 (Dec 22, 2026)
 
 ### Added
 - LLM Assisted mode: an optional local model reads the page and gives back a summary, key points, facts and your own fields. It runs on your computer with node-llama-cpp: no API key, no account, and nothing leaves your machine except the model download from Hugging Face.
