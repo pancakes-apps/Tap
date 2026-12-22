@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { sandboxDisabled, SandboxUnavailableError } from './services/chrome';
+import { ChromeLaunchError, sandboxDisabled, SandboxUnavailableError } from './services/chrome';
 import { analysePage } from './services/analyser';
 import { createHuggingFace, HuggingFaceAccessError, HuggingFaceUnreachableError, isRepoId } from './services/huggingface';
 import { downloadModel, ModelDownloadError } from './services/model-download';
@@ -68,6 +68,12 @@ function scrapeFailed(err: unknown, url: string): Response {
     console.error(err.message, "\nChrome said:", err.cause)
     return Response.json({
       error: "Tap couldn't start its browser on this computer: Chrome's sandbox isn't available here. See \"Running on Linux and Docker\" in the README.",
+    }, { status: 500 })
+  }
+  if (err instanceof ChromeLaunchError) {
+    console.error(err.message, "\nChrome said:", err.cause)
+    return Response.json({
+      error: "Tap couldn't start its browser on this computer, so your link isn't the problem. See \"If Chrome won't start\" in the README.",
     }, { status: 500 })
   }
 

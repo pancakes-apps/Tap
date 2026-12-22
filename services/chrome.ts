@@ -10,6 +10,9 @@ export const sandboxDisabled = ["1", "true", "yes"].includes((Bun.env.TAP_NO_SAN
 /** Chrome wouldn't start because its sandbox isn't available on this machine. */
 export class SandboxUnavailableError extends Error {}
 
+/** Chrome wouldn't start for any other reason, such as a missing or half-unpacked install. */
+export class ChromeLaunchError extends Error {}
+
 export const SANDBOX_HELP = [
     "Chrome couldn't start its sandbox on this machine.",
     "This happens when Tap runs as root, inside Docker, or on Linux distros that restrict it (like Ubuntu 23.10+).",
@@ -32,11 +35,11 @@ export async function launchChrome(proxyUrl: string) {
     if (sandboxDisabled) args.push("--no-sandbox")
 
     try {
-        return await puppeteer.launch({ headless: true, executablePath: puppeteer.executablePath(), args })
+        return await puppeteer.launch({ headless: true, executablePath: await puppeteer.executablePath(), args })
     } catch (err) {
         if (!sandboxDisabled && err instanceof Error && SANDBOX_FAILURE.test(err.message)) {
             throw new SandboxUnavailableError(SANDBOX_HELP, { cause: err })
         }
-        throw err
+        throw new ChromeLaunchError("Chrome couldn't start. See \"If Chrome won't start\" in the README.", { cause: err })
     }
 }
